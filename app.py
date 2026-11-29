@@ -123,7 +123,7 @@ def kiem_tra_hang_ton_kho(danh_sach_gia_dinh):
 
 
 def hien_thi_danh_sach(danh_sach):
-    print("\n=== DANH SÁCH HÀNG TỒN KHO ===")
+    print("\n=== DANH SÁCH GIAO DỊCH ===")
     if not danh_sach:
         print("Danh sách hiện đang trống.")
         return
@@ -232,7 +232,7 @@ def sua_lo_hang(danh_sach):
 def main():
     while True:
         print("\n--- MENU ---")
-        print("1. Xem danh sách hàng tồn kho")
+        print("1. Xem danh sách giao dịch")
         print("2. Thêm giao dịch mới")
         print("3. Xóa giao dịch")
         print("4. Sửa giao dịch")
