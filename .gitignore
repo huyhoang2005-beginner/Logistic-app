@@ -7,3 +7,5 @@ data/*.corrupt-*.json
 reports/*.png
 reports/*.xlsx
 .vscode/
+.gemini/
+gha-creds-*.json
