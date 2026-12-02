@@ -18,6 +18,10 @@ defaults:
 
 jobs:
   triage:
+    # Shared queue: only one Gemini CLI job runs across all five workflows.
+    concurrency:
+      group: 'gemini-api-${{ github.repository }}'
+      queue: max
     runs-on: 'ubuntu-latest'
     timeout-minutes: 7
     outputs:
@@ -85,7 +89,7 @@ jobs:
           settings: |-
             {
               "model": {
-                "maxSessionTurns": 25
+                "maxSessionTurns": 8
               },
               "telemetry": {
                 "enabled": true,
