@@ -18,6 +18,10 @@ defaults:
 
 jobs:
   plan-execute:
+    # Shared queue: only one Gemini CLI job runs across all five workflows.
+    concurrency:
+      group: 'gemini-api-${{ github.repository }}'
+      queue: max
     timeout-minutes: 30
     runs-on: 'ubuntu-latest'
     permissions:
@@ -76,7 +80,7 @@ jobs:
           settings: |-
             {
               "model": {
-                "maxSessionTurns": 25
+                "maxSessionTurns": 20
               },
               "telemetry": {
                 "enabled": true,
