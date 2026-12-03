@@ -225,7 +225,6 @@ Gửi các lệnh dưới dạng comment trên Issue hoặc Pull Request:
 - `@gemini-cli /review`: yêu cầu Gemini Review Pull Request. Review không tự chạy khi mở PR.
 - `@gemini-cli /triage`: yêu cầu Gemini phân loại Issue. Triage không tự chạy khi mở hoặc mở lại Issue.
 - `@gemini-cli` kèm nội dung yêu cầu: chuyển yêu cầu tới Gemini Invoke.
-- `@gemini-cli /plan`: yêu cầu Gemini lập kế hoạch ở chế độ chỉ đọc và đăng kế hoạch vào Issue/PR.
 - `@gemini-cli /plan`: yêu cầu Gemini phân tích và đăng kế hoạch ở chế độ chỉ đọc; không sửa repository.
 - `@gemini-cli /approve`: bị khóa tạm thời và không kích hoạt thực thi. Chỉ xem xét mở lại sau khi hoàn thành cơ chế phê duyệt gắn với đúng phiên bản kế hoạch theo Issue #17.
 
