@@ -1,4 +1,4 @@
-name: '🧙 Gemini Plan Execution'
+name: '📝 Gemini Plan (Read-only)'
 
 on:
   workflow_call:
@@ -9,7 +9,7 @@ on:
         required: false
 
 concurrency:
-  group: '${{ github.workflow }}-plan-execute-${{ github.event_name }}-${{ github.event.pull_request.number || github.event.issue.number }}'
+  group: '${{ github.workflow }}-plan-${{ github.event_name }}-${{ github.event.pull_request.number || github.event.issue.number }}'
   cancel-in-progress: true
 
 defaults:
@@ -17,7 +17,7 @@ defaults:
     shell: 'bash'
 
 jobs:
-  plan-execute:
+  plan:
     # Shared Flash queue: serialize jobs using this model only.
     concurrency:
       group: 'gemini-api-flash-${{ github.repository }}'
@@ -25,10 +25,10 @@ jobs:
     timeout-minutes: 30
     runs-on: 'ubuntu-latest'
     permissions:
-      contents: 'write'
+      contents: 'read'
       id-token: 'write'
       issues: 'write'
-      pull-requests: 'write'
+      pull-requests: 'read'
 
     steps:
       - name: 'Mint identity token'
@@ -39,9 +39,9 @@ jobs:
         with:
           app-id: '${{ vars.APP_ID }}'
           private-key: '${{ secrets.APP_PRIVATE_KEY }}'
-          permission-contents: 'write'
+          permission-contents: 'read'
           permission-issues: 'write'
-          permission-pull-requests: 'write'
+          permission-pull-requests: 'read'
 
       - name: 'Checkout Code'
         uses: 'actions/checkout@v4' # ratchet:exclude
@@ -51,7 +51,7 @@ jobs:
         uses: 'google-github-actions/run-gemini-cli@v0' # ratchet:exclude
         env:
           TITLE: '${{ github.event.pull_request.title || github.event.issue.title }}'
-          GEMINI_CLI_TRUST_WORKSPACE: 'true'
+          GEMINI_CLI_TRUST_WORKSPACE: 'false'
           DESCRIPTION: '${{ github.event.pull_request.body || github.event.issue.body }}'
           EVENT_NAME: '${{ github.event_name }}'
           GITHUB_TOKEN: '${{ steps.mint_identity_token.outputs.token || secrets.GITHUB_TOKEN || github.token }}'
@@ -72,10 +72,10 @@ jobs:
           use_gemini_code_assist: '${{ vars.GOOGLE_GENAI_USE_GCA }}'
           use_vertex_ai: '${{ vars.GOOGLE_GENAI_USE_VERTEXAI }}'
           upload_artifacts: '${{ vars.UPLOAD_ARTIFACTS }}'
-          workflow_name: 'gemini-plan-execute'
+          workflow_name: 'gemini-plan'
           # Assistant workflows can be triggered by comments on either Issues or PRs.
           # We explicitly map both fields so the CLI can correctly categorize the interaction.
-          github_pr_number: '${{ github.event.pull_request.number }}'
+          github_pr_number: '${{ github.event.pull_request.number || (github.event.issue.pull_request && github.event.issue.number) }}'
           github_issue_number: '${{ github.event.issue.number }}'
           settings: |-
             {
@@ -101,18 +101,12 @@ jobs:
                   "includeTools": [
                     "add_issue_comment",
                     "issue_read",
-                    "list_issues",
-                    "search_issues",
-                    "create_pull_request",
                     "pull_request_read",
-                    "list_pull_requests",
+                    "search_issues",
                     "search_pull_requests",
-                    "create_branch",
-                    "create_or_update_file",
                     "get_commit",
                     "get_file_contents",
                     "list_commits",
-                    "push_files",
                     "search_code"
                   ],
                   "env": {
@@ -120,14 +114,7 @@ jobs:
                   }
                 }
               },
-              "tools": {
-                "core": [
-                  "run_shell_command(cat)",
-                  "run_shell_command(echo)",
-                  "run_shell_command(grep)",
-                  "run_shell_command(head)",
-                  "run_shell_command(tail)"
-                ]
-              }
+              "tools": {}
+
             }
-          prompt: '/gemini-plan-execute'
+          prompt: '/gemini-plan'
