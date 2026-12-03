@@ -80,8 +80,10 @@ jobs:
               core.setOutput('additional_context', additionalContext);
             } else if (request.startsWith("@gemini-cli /triage")) {
               core.setOutput('command', 'triage');
+            } else if (request.startsWith("@gemini-cli /plan")) {
+              core.setOutput('command', 'plan');
             } else if (request.startsWith("@gemini-cli /approve")) {
-              core.setOutput('command', 'approve');
+              core.setOutput('command', 'plan_disabled');
             } else if (request.startsWith("@gemini-cli")) {
               const additionalContext = request.replace(/^@gemini-cli/, '').trim();
               core.setOutput('command', 'invoke');
@@ -144,19 +146,38 @@ jobs:
       additional_context: '${{ needs.dispatch.outputs.additional_context }}'
     secrets: 'inherit'
 
-  plan-execute:
+  plan:
     needs: 'dispatch'
     if: |-
-      ${{ needs.dispatch.outputs.command == 'approve' }}
+      ${{ needs.dispatch.outputs.command == 'plan' }}
     uses: './.github/workflows/gemini-plan-execute.yml'
     permissions:
-      contents: 'write'
+      contents: 'read'
       id-token: 'write'
       issues: 'write'
-      pull-requests: 'write'
+      pull-requests: 'read'
     with:
       additional_context: '${{ needs.dispatch.outputs.additional_context }}'
     secrets: 'inherit'
+
+  plan-disabled:
+    needs: 'dispatch'
+    if: |-
+      ${{ needs.dispatch.outputs.command == 'plan_disabled' }}
+    runs-on: 'ubuntu-latest'
+    permissions:
+      contents: 'read'
+      issues: 'write'
+    steps:
+      - name: 'Explain temporary execution lock'
+        env:
+          GITHUB_TOKEN: '${{ steps.mint_identity_token.outputs.token || secrets.GITHUB_TOKEN || github.token }}'
+          ISSUE_NUMBER: '${{ github.event.pull_request.number || github.event.issue.number }}'
+          MESSAGE: |-
+            🔒 Plan execution is temporarily disabled for security hardening. Use `@gemini-cli /plan` to request a read-only plan. A human-approved, plan-bound execution flow will be restored only after the approval checks in Issue #17 are implemented and tested.
+          REPOSITORY: '${{ github.repository }}'
+        run: |-
+          gh issue comment "${ISSUE_NUMBER}" --body "${MESSAGE}" --repo "${REPOSITORY}"
 
   fallthrough:
     needs:
@@ -164,7 +185,8 @@ jobs:
       - 'review'
       - 'triage'
       - 'invoke'
-      - 'plan-execute'
+      - 'plan'
+      - 'plan-disabled'
     if: |-
       ${{ always() && !cancelled() && (failure() || needs.dispatch.outputs.command == 'fallthrough') }}
     runs-on: 'ubuntu-latest'
