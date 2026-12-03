@@ -150,7 +150,7 @@ jobs:
     needs: 'dispatch'
     if: |-
       ${{ needs.dispatch.outputs.command == 'plan' }}
-    uses: './.github/workflows/gemini-plan-execute.yml'
+    uses: './.github/workflows/gemini-plan.yml'
     permissions:
       contents: 'read'
       id-token: 'write'
@@ -171,7 +171,7 @@ jobs:
     steps:
       - name: 'Explain temporary execution lock'
         env:
-          GITHUB_TOKEN: '${{ steps.mint_identity_token.outputs.token || secrets.GITHUB_TOKEN || github.token }}'
+          GITHUB_TOKEN: '${{ github.token }}'
           ISSUE_NUMBER: '${{ github.event.pull_request.number || github.event.issue.number }}'
           MESSAGE: |-
             🔒 Plan execution is temporarily disabled for security hardening. Use `@gemini-cli /plan` to request a read-only plan. A human-approved, plan-bound execution flow will be restored only after the approval checks in Issue #17 are implemented and tested.
