@@ -213,3 +213,29 @@ README này hệ thống hóa mục tiêu, quy tắc nghiệp vụ, kiến trúc
 ---
 
 *Dự án học tập cá nhân – Python 3.12.*
+
+## 9. Gemini GitHub Actions
+
+Các workflow Gemini hỗ trợ thao tác quản lý repository; kết quả của chúng không thay thế Python unit tests hoặc các bước CI kiểm thử mã nguồn.
+
+### Lệnh chủ động
+
+Gửi các lệnh dưới dạng comment trên Issue hoặc Pull Request:
+
+- `@gemini-cli /review`: yêu cầu Gemini Review Pull Request. Review không tự chạy khi mở PR.
+- `@gemini-cli /triage`: yêu cầu Gemini phân loại Issue. Triage không tự chạy khi mở hoặc mở lại Issue.
+- `@gemini-cli` kèm nội dung yêu cầu: chuyển yêu cầu tới Gemini Invoke.
+- `@gemini-cli /plan`: yêu cầu Gemini phân tích và đăng kế hoạch ở chế độ chỉ đọc; không sửa repository.
+- `@gemini-cli /approve`: bị khóa tạm thời và không kích hoạt thực thi. Chỉ xem xét mở lại sau khi hoàn thành cơ chế phê duyệt gắn với đúng phiên bản kế hoạch theo Issue #17.
+
+Chỉ comment từ OWNER, MEMBER hoặc COLLABORATOR mới được dispatcher tiếp nhận. Comment không bắt đầu bằng `@gemini-cli` sẽ không khởi chạy các tác vụ Gemini.
+
+### Tác vụ theo lịch
+
+Scheduled Issue Triage vẫn chạy hằng ngày lúc 08:00 giờ Việt Nam (01:00 UTC) và có thể được chạy thủ công bằng `workflow_dispatch`. Workflow này độc lập với lệnh Triage thủ công.
+
+### Theo dõi kết quả
+
+Mở tab **Actions** của repository, chọn workflow tương ứng và xem log của lần chạy bị lỗi. Phân biệt lỗi quota/API của Gemini với lỗi kiểm thử ứng dụng: một workflow Gemini thành công không chứng minh các ca kiểm thử Python đã đạt.
+
+Cấu hình model và kiểm soát quota được quản lý riêng trong thay đổi liên quan Issue #20 / PR #22; các giá trị bí mật chỉ được lưu trong GitHub Secrets, không ghi trong README.

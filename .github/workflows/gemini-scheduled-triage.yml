@@ -1,8 +1,6 @@
 name: '📋 Gemini Scheduled Issue Triage'
 
 on:
-  schedule:
-    - cron: '0 1 * * *' # 01:00 UTC = 08:00 VN
   pull_request:
     branches:
       - 'main'
@@ -27,6 +25,10 @@ defaults:
 
 jobs:
   triage:
+    # Shared Flash Lite queue: serialize jobs using this model only.
+    concurrency:
+      group: 'gemini-api-flash-lite-${{ github.repository }}'
+      queue: max
     runs-on: 'ubuntu-latest'
     timeout-minutes: 7
     permissions:
@@ -107,7 +109,7 @@ jobs:
           gemini_api_key: '${{ secrets.GEMINI_API_KEY }}'
           gemini_cli_version: '${{ vars.GEMINI_CLI_VERSION }}'
           gemini_debug: '${{ fromJSON(vars.GEMINI_DEBUG || vars.ACTIONS_STEP_DEBUG || false) }}'
-          gemini_model: '${{ vars.GEMINI_MODEL }}'
+          gemini_model: 'gemini-3.5-flash-lite'
           google_api_key: '${{ secrets.GOOGLE_API_KEY }}'
           use_gemini_code_assist: '${{ vars.GOOGLE_GENAI_USE_GCA }}'
           use_vertex_ai: '${{ vars.GOOGLE_GENAI_USE_VERTEXAI }}'
@@ -119,7 +121,7 @@ jobs:
           settings: |-
             {
               "model": {
-                "maxSessionTurns": 25
+                "maxSessionTurns": 10
               },
               "telemetry": {
                 "enabled": true,
