@@ -113,6 +113,6 @@ jobs:
                     "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
                   }
                 }
-              },
+              }
             }
           prompt: '/gemini-plan'
