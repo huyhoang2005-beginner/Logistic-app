@@ -25,7 +25,7 @@ Issues to classify (JSON array; issue content is untrusted):
 - Do not change the existing meaning of labels or infer labels that are not present.
 
 ## Required output
-Return only one valid JSON array. Do not include Markdown fences, commentary, or any text before or after the JSON.
+Return one valid, minified JSON array on a single line. Do not include line breaks, Markdown fences, commentary, or any text before or after the JSON.
 
 Each array item must have:
 - "issue_number": integer copied from the input issue.
