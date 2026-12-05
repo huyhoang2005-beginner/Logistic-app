@@ -173,7 +173,7 @@ jobs:
             const targetIssueNumbers = new Set((process.env.TARGET_ISSUE_NUMBERS || '').split(',').filter(Boolean).map(Number));
             let triagedIssues;
             try {
-              const normalized = rawResponse.replace(/^\\uFEFF/, '').replace(/^\\s*```(?:json)?\\s*/i, '').replace(/\\s*```\\s*$/, '').trim();
+              const normalized = rawResponse.replace(/^\uFEFF/, '').replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
               triagedIssues = JSON.parse(normalized);
             } catch (error) {
               core.setFailed('Gemini response was not valid JSON: ' + error.message);
