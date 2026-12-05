@@ -232,7 +232,7 @@ Chỉ comment từ OWNER, MEMBER hoặc COLLABORATOR mới được dispatcher t
 
 ### Tác vụ theo lịch
 
-Scheduled Issue Triage vẫn chạy hằng ngày lúc 08:00 giờ Việt Nam (01:00 UTC) và có thể được chạy thủ công bằng `workflow_dispatch`. Workflow này độc lập với lệnh Triage thủ công.
+Scheduled Issue Triage hiện **đã tạm dừng lịch chạy tự động hằng ngày** để kiểm soát quota và bảo mật. Workflow chỉ có thể được chạy thủ công bằng `workflow_dispatch`. Workflow này độc lập với lệnh Triage thủ công.
 
 ### Theo dõi kết quả
 

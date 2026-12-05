@@ -1,18 +1,6 @@
 name: '📋 Gemini Scheduled Issue Triage'
 
 on:
-  pull_request:
-    branches:
-      - 'main'
-      - 'release/**/*'
-    paths:
-      - '.github/workflows/gemini-scheduled-triage.yml'
-  push:
-    branches:
-      - 'main'
-      - 'release/**/*'
-    paths:
-      - '.github/workflows/gemini-scheduled-triage.yml'
   workflow_dispatch:
 
 concurrency:
@@ -38,7 +26,8 @@ jobs:
       pull-requests: 'read'
     outputs:
       available_labels: '${{ steps.get_labels.outputs.available_labels }}'
-      triaged_issues: '${{ env.TRIAGED_ISSUES }}'
+      triaged_issues: '${{ steps.gemini_issue_analysis.outputs.gemini_response }}'
+      issue_numbers: '${{ steps.find_issues.outputs.issue_numbers }}'
     steps:
       - name: 'Get repository labels'
         id: 'get_labels'
@@ -97,6 +86,8 @@ jobs:
         uses: 'google-github-actions/run-gemini-cli@v0' # ratchet:exclude
         env:
           GITHUB_TOKEN: '' # Do not pass any auth token here since this runs on untrusted inputs
+          # No checkout is performed; workspace contains only action-generated configuration and prompt files.
+          # Headless startup requires trust; Gemini built-in tools are disabled in settings below.
           GEMINI_CLI_TRUST_WORKSPACE: 'true'
           ISSUES_TO_TRIAGE: '${{ steps.find_issues.outputs.issues_to_triage }}'
           REPOSITORY: '${{ github.repository }}'
@@ -108,12 +99,12 @@ jobs:
           gcp_workload_identity_provider: '${{ vars.GCP_WIF_PROVIDER }}'
           gemini_api_key: '${{ secrets.GEMINI_API_KEY }}'
           gemini_cli_version: '${{ vars.GEMINI_CLI_VERSION }}'
-          gemini_debug: '${{ fromJSON(vars.GEMINI_DEBUG || vars.ACTIONS_STEP_DEBUG || false) }}'
+          gemini_debug: 'false'
           gemini_model: 'gemini-3.5-flash-lite'
           google_api_key: '${{ secrets.GOOGLE_API_KEY }}'
           use_gemini_code_assist: '${{ vars.GOOGLE_GENAI_USE_GCA }}'
           use_vertex_ai: '${{ vars.GOOGLE_GENAI_USE_VERTEXAI }}'
-          upload_artifacts: '${{ vars.UPLOAD_ARTIFACTS }}'
+          upload_artifacts: 'false'
           workflow_name: 'gemini-scheduled-triage'
           # Overriding default telemetry inputs because scheduled workflows lack an event payload
           # We pass the dynamically generated list of batch issues to the issue number field
@@ -129,11 +120,7 @@ jobs:
                 "outfile": ".gemini/telemetry.log"
               },
               "tools": {
-                "core": [
-                  "run_shell_command(echo)",
-                  "run_shell_command(jq)",
-                  "run_shell_command(printenv)"
-                ]
+                "core": []
               }
             }
           prompt: '/gemini-scheduled-triage'
@@ -167,6 +154,7 @@ jobs:
       - name: 'Apply labels'
         env:
           AVAILABLE_LABELS: '${{ needs.triage.outputs.available_labels }}'
+          TARGET_ISSUE_NUMBERS: '${{ needs.triage.outputs.issue_numbers }}'
           TRIAGED_ISSUES: '${{ needs.triage.outputs.triaged_issues }}'
         uses: 'actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd' # ratchet:actions/github-script@v8.0.0
         with:
@@ -179,41 +167,41 @@ jobs:
               .map((label) => label.trim())
               .sort()
 
-            // Parse out the triaged issues
-            const triagedIssues = (JSON.parse(process.env.TRIAGED_ISSUES || '{}'))
-              .sort((a, b) => a.issue_number - b.issue_number)
-
-            core.debug(`Triaged issues: ${JSON.stringify(triagedIssues)}`);
-
-            // Iterate over each label
+            // Fail closed: accept only JSON and issue numbers found by this workflow.
+            // Gemini has no GitHub write tools; this trusted step applies validated labels.
+            const rawResponse = process.env.TRIAGED_ISSUES || '';
+            const targetIssueNumbers = new Set((process.env.TARGET_ISSUE_NUMBERS || '').split(',').filter(Boolean).map(Number));
+            let triagedIssues;
+            try {
+              const normalized = rawResponse.replace(/^\uFEFF/, '').replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
+              triagedIssues = JSON.parse(normalized);
+            } catch (error) {
+              core.setFailed('Gemini response was not valid JSON: ' + error.message);
+              return;
+            }
+            if (!Array.isArray(triagedIssues)) {
+              core.setFailed('Gemini response must be a JSON array.');
+              return;
+            }
+            const seenIssueNumbers = new Set();
+            triagedIssues.sort((a, b) => Number(a.issue_number) - Number(b.issue_number));
             for (const issue of triagedIssues) {
-              if (!issue) {
-                core.debug(`Skipping empty issue: ${JSON.stringify(issue)}`);
+              const issueNumber = Number(issue && issue.issue_number);
+              if (!Number.isSafeInteger(issueNumber) || !targetIssueNumbers.has(issueNumber) || seenIssueNumbers.has(issueNumber)) {
+                core.warning('Skipping malformed, duplicate, or out-of-scope issue result.');
                 continue;
               }
-
-              const issueNumber = issue.issue_number;
-              if (!issueNumber) {
-                core.debug(`Skipping issue with no data: ${JSON.stringify(issue)}`);
+              seenIssueNumbers.add(issueNumber);
+              if (!Array.isArray(issue.labels_to_set) || !issue.labels_to_set.every(label => typeof label === 'string')) {
+                core.warning('Skipping malformed labels for issue #' + issueNumber + '.');
                 continue;
               }
-
-              // Extract and reject invalid labels - we do this just in case
-              // someone was able to prompt inject malicious labels.
-              let labelsToSet = (issue.labels_to_set || [])
-                .map((label) => label.trim())
-                .filter((label) => availableLabels.includes(label))
-                .sort()
-
-              core.debug(`Identified labels to set: ${JSON.stringify(labelsToSet)}`);
-
+              const labelsToSet = [...new Set(issue.labels_to_set.map(label => label.trim()).filter(label => availableLabels.includes(label)))].sort();
               if (labelsToSet.length === 0) {
-                core.info(`Skipping issue #${issueNumber} - no labels to set.`)
+                core.info('Skipping issue #' + issueNumber + ' - no valid labels to set.');
                 continue;
               }
-
-              core.debug(`Setting labels on issue #${issueNumber} to ${labelsToSet.join(', ')} (${issue.explanation || 'no explanation'})`)
-
+              core.info('Applying validated labels to issue #' + issueNumber + ': ' + labelsToSet.join(', '));
               await github.rest.issues.setLabels({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
