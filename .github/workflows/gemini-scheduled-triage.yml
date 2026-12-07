@@ -61,13 +61,13 @@ jobs:
           GITHUB_REPOSITORY: '${{ github.repository }}'
           GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN || github.token }}'
         run: |-
-          echo '🔍 Finding unlabeled issues and issues marked for triage...'
+          echo '🔍 Finding open issues without labels...'
           ISSUES="$(gh issue list \
             --state 'open' \
-            --search 'no:label label:"status/needs-triage"' \
+            --search 'no:label' \
             --json number,title,body \
             --limit '10' \
-            --repo "${GITHUB_REPOSITORY}"
+            --repo "${GITHUB_REPOSITORY}" \
           )"
 
           echo '📝 Setting output for GitHub Actions...'
@@ -77,7 +77,17 @@ jobs:
           echo "issue_numbers=${ISSUE_NUMBERS}" >> "${GITHUB_OUTPUT}"
 
           ISSUE_COUNT="$(echo "${ISSUES}" | jq 'length')"
-          echo "✅ Found ${ISSUE_COUNT} issue(s) to triage! 🎯"
+          if [[ "${ISSUE_COUNT}" -eq 0 ]]; then
+            MESSAGE='No open unlabeled issues found; there is nothing to triage.'
+            echo "ℹ️ ${MESSAGE}"
+            {
+              echo '### Gemini Scheduled Issue Triage'
+              echo
+              echo "${MESSAGE}"
+            } >> "${GITHUB_STEP_SUMMARY}"
+          else
+            echo "✅ Found ${ISSUE_COUNT} open unlabeled issue(s) for triage (maximum 10 per run). 🎯"
+          fi
 
       - name: 'Run Gemini Issue Analysis'
         id: 'gemini_issue_analysis'
@@ -142,7 +152,7 @@ jobs:
         id: 'mint_identity_token'
         if: |-
           ${{ vars.APP_ID }}
-        uses: 'actions/create-github-app-token@29824e69f54612133e76f7eaac726eef6c875baf' # ratchet:actions/create-github-app-token@v2
+        uses: 'actions/create-github-app-token@29824e69d54612133e76f7eaac726eef6c875baf' # ratchet:actions/create-github-app-token@v2
         with:
           app-id: '${{ vars.APP_ID }}'
           private-key: '${{ secrets.APP_PRIVATE_KEY }}'
