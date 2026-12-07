@@ -66,7 +66,7 @@ jobs:
             --state 'open' \
             --search 'no:label label:"status/needs-triage"' \
             --json number,title,body \
-            --limit '100' \
+            --limit '10' \
             --repo "${GITHUB_REPOSITORY}"
           )"
 
@@ -137,7 +137,6 @@ jobs:
     permissions:
       contents: 'read'
       issues: 'write'
-      pull-requests: 'write'
     steps:
       - name: 'Mint identity token'
         id: 'mint_identity_token'
@@ -149,7 +148,6 @@ jobs:
           private-key: '${{ secrets.APP_PRIVATE_KEY }}'
           permission-contents: 'read'
           permission-issues: 'write'
-          permission-pull-requests: 'write'
 
       - name: 'Apply labels'
         env:
@@ -170,7 +168,13 @@ jobs:
             // Fail closed: accept only JSON and issue numbers found by this workflow.
             // Gemini has no GitHub write tools; this trusted step applies validated labels.
             const rawResponse = process.env.TRIAGED_ISSUES || '';
-            const targetIssueNumbers = new Set((process.env.TARGET_ISSUE_NUMBERS || '').split(',').filter(Boolean).map(Number));
+            const targetIssueNumbers = new Set(
+              (process.env.TARGET_ISSUE_NUMBERS || '')
+                .split(',')
+                .filter(value => /^\d+$/.test(value))
+                .map(Number)
+                .filter(value => Number.isSafeInteger(value) && value > 0)
+            );
             let triagedIssues;
             try {
               const normalized = rawResponse.replace(/^\uFEFF/, '').replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
@@ -186,8 +190,15 @@ jobs:
             const seenIssueNumbers = new Set();
             triagedIssues.sort((a, b) => Number(a.issue_number) - Number(b.issue_number));
             for (const issue of triagedIssues) {
-              const issueNumber = Number(issue && issue.issue_number);
-              if (!Number.isSafeInteger(issueNumber) || !targetIssueNumbers.has(issueNumber) || seenIssueNumbers.has(issueNumber)) {
+              const issueNumber = issue && issue.issue_number;
+              if (
+                !issue ||
+                typeof issueNumber !== 'number' ||
+                !Number.isSafeInteger(issueNumber) ||
+                issueNumber <= 0 ||
+                !targetIssueNumbers.has(issueNumber) ||
+                seenIssueNumbers.has(issueNumber)
+              ) {
                 core.warning('Skipping malformed, duplicate, or out-of-scope issue result.');
                 continue;
               }
@@ -201,6 +212,26 @@ jobs:
                 core.info('Skipping issue #' + issueNumber + ' - no valid labels to set.');
                 continue;
               }
+              // Re-fetch immediately before writing: the issue may have been closed
+              // after the original batch was selected. GitHub represents PRs through
+              // the Issues API too, so explicitly reject pull_request objects.
+              let currentIssue;
+              try {
+                const response = await github.rest.issues.get({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueNumber,
+                });
+                currentIssue = response.data;
+              } catch (error) {
+                core.warning('Skipping issue #' + issueNumber + ' because it could not be revalidated.');
+                continue;
+              }
+              if (currentIssue.pull_request || currentIssue.state !== 'open') {
+                core.warning('Skipping issue #' + issueNumber + ' because it is a pull request or is no longer open.');
+                continue;
+              }
+
               core.info('Applying validated labels to issue #' + issueNumber + ': ' + labelsToSet.join(', '));
               await github.rest.issues.setLabels({
                 owner: context.repo.owner,
