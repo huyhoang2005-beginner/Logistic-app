@@ -69,6 +69,8 @@ jobs:
             --limit '10' \
             --repo "${GITHUB_REPOSITORY}" \
           )"
+          # Keep the JSON on one line so it is safe to write to GITHUB_OUTPUT.
+          ISSUES="$(echo "${ISSUES}" | jq -c '.')"
 
           echo '📝 Setting output for GitHub Actions...'
           echo "issues_to_triage=${ISSUES}" >> "${GITHUB_OUTPUT}"
