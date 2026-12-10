@@ -216,26 +216,110 @@ README này hệ thống hóa mục tiêu, quy tắc nghiệp vụ, kiến trúc
 
 ## 9. Gemini GitHub Actions
 
-Các workflow Gemini hỗ trợ thao tác quản lý repository; kết quả của chúng không thay thế Python unit tests hoặc các bước CI kiểm thử mã nguồn.
+Gemini GitHub Actions hỗ trợ một số công việc quản lý repository như review Pull Request, phân loại Issue và phản hồi yêu cầu. Đây là automation hỗ trợ quản lý, **không thay thế Python unit tests hoặc CI kiểm thử ứng dụng**.
 
-### Lệnh chủ động
+### 9.1. Cách gửi lệnh
 
-Gửi các lệnh dưới dạng comment trên Issue hoặc Pull Request:
+Gửi comment bắt đầu bằng `@gemini-cli` trên Issue hoặc Pull Request:
 
-- `@gemini-cli /review`: yêu cầu Gemini Review Pull Request. Review không tự chạy khi mở PR.
-- `@gemini-cli /triage`: yêu cầu Gemini phân loại Issue. Triage không tự chạy khi mở hoặc mở lại Issue.
-- `@gemini-cli` kèm nội dung yêu cầu: chuyển yêu cầu tới Gemini Invoke.
-- `@gemini-cli /plan`: yêu cầu Gemini phân tích và đăng kế hoạch ở chế độ chỉ đọc; không sửa repository.
-- `@gemini-cli /approve`: bị khóa tạm thời và không kích hoạt thực thi. Chỉ xem xét mở lại sau khi hoàn thành cơ chế phê duyệt gắn với đúng phiên bản kế hoạch theo Issue #17.
+| Cú pháp | Chức năng | Phạm vi |
+|---|---|---|
+| `@gemini-cli /review` | Yêu cầu Gemini review PR | Trên Pull Request; có thể thêm ngữ cảnh sau lệnh. |
+| `@gemini-cli /triage` | Phân tích Issue và đề xuất/gán nhãn | Trên Issue. |
+| `@gemini-cli /plan` | Phân tích yêu cầu và đăng kế hoạch chỉ đọc | Trên Issue hoặc Pull Request; không sửa repository. |
+| `@gemini-cli` + nội dung | Chuyển yêu cầu tới Gemini Invoke | Trên Issue hoặc Pull Request. |
+| `@gemini-cli /approve` | Không thực thi; trả lời rằng Plan Execution đang bị khóa | Không có quyền phê duyệt/thực thi kế hoạch. |
 
-Chỉ comment từ OWNER, MEMBER hoặc COLLABORATOR mới được dispatcher tiếp nhận. Comment không bắt đầu bằng `@gemini-cli` sẽ không khởi chạy các tác vụ Gemini.
+Dispatcher chỉ tiếp nhận comment/review do tài khoản người dùng gửi và có quan hệ repository là OWNER, MEMBER hoặc COLLABORATOR. Comment phải bắt đầu đúng bằng `@gemini-cli`; các sự kiện mở PR hoặc mở/reopen Issue không tự khởi chạy Review/Triage.
 
-### Tác vụ theo lịch
+### 9.2. Workflow và điều kiện kích hoạt
 
-Scheduled Issue Triage hiện **đã tạm dừng lịch chạy tự động hằng ngày** để kiểm soát quota và bảo mật. Workflow chỉ có thể được chạy thủ công bằng `workflow_dispatch`. Workflow này độc lập với lệnh Triage thủ công.
+| Workflow | Trigger hiện tại | Tác động chính |
+|---|---|---|
+| Gemini Dispatch | Comment/review comment/review được tạo; chỉ xử lý nội dung bắt đầu bằng `@gemini-cli` từ collaborator được tin cậy | Điều phối tới workflow tương ứng. |
+| Gemini Review | Qua `@gemini-cli /review` | Đọc PR và đăng nhận xét/review; không tự sửa mã nguồn. |
+| Gemini Triage | Qua `@gemini-cli /triage` | Phân tích Issue; bước riêng của workflow có thể áp dụng nhãn hợp lệ. |
+| Gemini Invoke | Qua `@gemini-cli` kèm yêu cầu khác các lệnh chuyên biệt | Hỗ trợ xử lý yêu cầu và tương tác GitHub trong phạm vi công cụ được cấu hình; không có công cụ tạo branch/commit/PR hoặc ghi file. |
+| Gemini Plan (read-only) | Qua `@gemini-cli /plan` | Đọc thông tin và đăng kế hoạch; không thực thi kế hoạch, không sửa file. |
+| Gemini Scheduled Issue Triage | Chỉ chạy thủ công bằng `workflow_dispatch` | Tìm tối đa 10 Issue đang mở và chưa có nhãn trong mỗi lần chạy; không còn lịch tự động hằng ngày. |
 
-### Theo dõi kết quả
+### 9.3. Quyền ghi và phê duyệt
 
-Mở tab **Actions** của repository, chọn workflow tương ứng và xem log của lần chạy bị lỗi. Phân biệt lỗi quota/API của Gemini với lỗi kiểm thử ứng dụng: một workflow Gemini thành công không chứng minh các ca kiểm thử Python đã đạt.
+- Các workflow chỉ nhận lệnh từ OWNER, MEMBER hoặc COLLABORATOR. Đây là điều kiện lọc người gửi tại dispatcher, không đồng nghĩa mọi lệnh đều được cấp quyền sửa mã nguồn.
+- Review có quyền gửi nhận xét/review trên Pull Request, nhưng không có luồng commit hoặc sửa file.
+- Triage và Scheduled Triage chỉ ghi nhãn thông qua bước GitHub Actions riêng. Kết quả Gemini được kiểm tra với danh sách nhãn hợp lệ trước khi áp dụng; Scheduled Triage còn giới hạn vào batch Issue đã chọn.
+- Invoke chỉ được cung cấp nhóm công cụ GitHub đã liệt kê trong workflow và một số lệnh shell đọc/hiển thị giới hạn. Không có công cụ GitHub để tạo branch, sửa file, push hoặc tạo Pull Request.
+- Plan là read-only: quyền nội dung repository chỉ đọc, không có công cụ ghi mã nguồn.
+- `@gemini-cli /approve` hiện bị vô hiệu hóa. Workflow sẽ phản hồi rằng thực thi kế hoạch đang bị khóa. Không có cơ chế phê duyệt nào trong trạng thái hiện tại cho phép Gemini tự triển khai kế hoạch. Chỉ xem xét khôi phục sau khi cơ chế approval gắn với đúng phiên bản kế hoạch theo Issue #17 được thiết kế và kiểm thử.
+- Mọi thay đổi mã nguồn vẫn phải đi theo branch/PR và quy trình review của repository; không xem kết quả Gemini là sự chấp thuận merge.
 
-Cấu hình model và kiểm soát quota được quản lý riêng trong thay đổi liên quan Issue #20 / PR #22; các giá trị bí mật chỉ được lưu trong GitHub Secrets, không ghi trong README.
+### 9.4. Cấu hình repository Variables và Secrets
+
+Các mục dưới đây là **tên cấu hình được workflow tham chiếu**, không phải giá trị. Thiết lập tại **Settings → Secrets and variables → Actions**. Không ghi giá trị bí mật vào README, Issue, Pull Request hoặc log.
+
+**Repository Variables**
+
+| Tên | Mục đích |
+|---|---|
+| `APP_ID` | GitHub App ID; dùng để tạo token có quyền giới hạn. |
+| `GOOGLE_CLOUD_LOCATION` | Khu vực Google Cloud khi dùng Vertex AI. |
+| `GOOGLE_CLOUD_PROJECT` | Google Cloud project khi dùng Vertex AI. |
+| `SERVICE_ACCOUNT_EMAIL` | Service account dùng cho xác thực Workload Identity. |
+| `GCP_WIF_PROVIDER` | Workload Identity Federation provider. |
+| `GEMINI_CLI_VERSION` | Phiên bản Gemini CLI được cài đặt. |
+| `GOOGLE_GENAI_USE_GCA` | Cấu hình sử dụng Gemini Code Assist. |
+| `GOOGLE_GENAI_USE_VERTEXAI` | Cấu hình sử dụng Vertex AI. |
+| `GEMINI_DEBUG` | Bật/tắt debug của Gemini; nếu không đặt, một số workflow tham chiếu `ACTIONS_STEP_DEBUG` làm giá trị dự phòng. |
+| `ACTIONS_STEP_DEBUG` | Cờ debug dự phòng theo cấu hình GitHub Actions. |
+| `UPLOAD_ARTIFACTS` | Cấu hình upload artifacts ở các workflow có tham chiếu biến này. |
+
+**Repository Secrets**
+
+| Tên | Mục đích |
+|---|---|
+| `APP_PRIVATE_KEY` | Private key của GitHub App; dùng cùng `APP_ID` để tạo token. |
+| `GEMINI_API_KEY` | API key dùng để gọi Gemini. |
+| `GOOGLE_API_KEY` | Google API key được truyền cho Gemini CLI action. |
+
+Nếu không cấu hình `APP_ID`/`APP_PRIVATE_KEY`, một số bước dùng token mặc định `GITHUB_TOKEN` của GitHub Actions làm phương án dự phòng; quyền thực tế vẫn bị giới hạn bởi permissions khai báo trong workflow và thiết lập repository. `GITHUB_TOKEN` là token do GitHub Actions cấp, không phải giá trị cần chép vào README hay tự tạo thành repository variable.
+
+Các workflow đang dùng Free Tier theo cấu hình vận hành của dự án; không bật billing. Không đưa API key, private key, token hoặc nội dung giá trị của bất kỳ Secret nào vào tài liệu.
+
+### 9.5. Model và giới hạn quota hiện tại
+
+| Workflow | Model | maxSessionTurns |
+|---|---|---:|
+| Review | `gemini-3.8-flash` | 10 |
+| Invoke | `gemini-3.8-flash` | 12 |
+| Plan | `gemini-3.8-flash` | 20 |
+| Triage | `gemini-3.5-flash-lite` | 8 |
+| Scheduled Triage | `gemini-3.5-flash-lite` | 10 |
+
+Các workflow dùng concurrency queue riêng theo model để tránh các tác vụ cùng model chạy đồng thời không kiểm soát. `maxSessionTurns` là giới hạn số lượt trong một phiên làm việc của Gemini CLI, **không phải số API request** và không thể dùng để tính chính xác lượng quota tiêu thụ. Một lượt có thể phát sinh nhiều request.
+
+Không có retry wrapper bên ngoài được cấu hình. Khi gặp lỗi quota hoặc dịch vụ, kiểm tra log và cân nhắc chờ quota phục hồi trước khi chạy lại; không lặp lại workflow liên tục.
+
+### 9.6. Đọc log và phân loại lỗi
+
+1. Mở tab **Actions** của repository.
+2. Chọn workflow và lần chạy tương ứng với comment/lệnh đã gửi.
+3. Mở job bị lỗi, sau đó mở step Gemini CLI hoặc step GitHub Actions có trạng thái thất bại.
+4. Đọc thông báo lỗi và phân loại trước khi chạy lại.
+
+| Dấu hiệu trong log | Cách hiểu và xử lý |
+|---|---|
+| HTTP `429`, `RESOURCE_EXHAUSTED`, rate limit | Có thể đã chạm giới hạn request/token theo phút hoặc quota của Free Tier. Dừng chạy lặp lại; chờ giới hạn được làm mới rồi thử lại có kiểm soát. |
+| Thông báo daily quota exhausted | Hạn mức ngày đã hết. Chờ chu kỳ quota tiếp theo; không bật billing nếu vẫn duy trì chính sách Free Tier. |
+| HTTP `503`, `UNAVAILABLE`, high demand | Dịch vụ đang quá tải/không sẵn sàng. Đây không tự động là lỗi cấu hình workflow; kiểm tra lại sau, tránh retry liên tục. |
+| HTTP `401` | Thường liên quan thông tin xác thực không hợp lệ/thiếu. Kiểm tra tên Secret và cách truyền credential, không in giá trị Secret ra log. |
+| HTTP `403` | Có thể là thiếu quyền, API chưa được bật, chính sách hoặc giới hạn truy cập. Kiểm tra quyền GitHub App, permissions workflow và cấu hình Google Cloud/API. |
+| Lỗi không tìm thấy biến, model hoặc cấu hình JSON/YAML | Kiểm tra tên Variables/Secrets, model ID và cú pháp settings của workflow. |
+| Gemini CLI báo workspace chưa trusted | Kiểm tra `GEMINI_CLI_TRUST_WORKSPACE` trong workflow tương ứng; không tự đổi giá trị nếu workflow có chủ đích bảo mật khác nhau. |
+
+Mã HTTP chỉ là dấu hiệu ban đầu; cần đọc nội dung lỗi cụ thể trong log trước khi kết luận nguyên nhân. Không chia sẻ log có chứa dữ liệu nhạy cảm ra Issue công khai.
+
+### 9.7. Phân biệt Gemini automation và Python CI
+
+- **Gemini Review/Triage/Invoke/Plan** là công cụ hỗ trợ review, phân loại và xử lý yêu cầu quản lý repository. Kết quả có thể cần con người kiểm tra lại.
+- **Python unit tests/CI** mới là cơ sở kiểm tra hành vi và chất lượng mã nguồn ứng dụng. Một lần chạy Gemini thành công không có nghĩa các ca kiểm thử Python đã đạt; tương tự, Gemini gặp lỗi API không đồng nghĩa Python CI thất bại.
+
