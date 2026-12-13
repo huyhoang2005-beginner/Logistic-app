@@ -92,6 +92,7 @@ export function validatePlanApproval({
   issueNumber,
   isPullRequest,
   approverId,
+  approverType,
   allowedApproverIds,
   trustedPlanAuthorId,
   trustedPlanAuthorType,
@@ -115,7 +116,8 @@ export function validatePlanApproval({
   if (String(plan.repository) !== String(repository) ||
       plan.issue_number !== Number(issueNumber) ||
       plan.is_pull_request !== isPullRequest) return fail('context-mismatch');
-  if (!Array.isArray(allowedApproverIds) ||
+  if (approverType !== 'User' ||
+      !Array.isArray(allowedApproverIds) ||
       !Number.isSafeInteger(Number(approverId)) ||
       !allowedApproverIds.some((id) => Number.isSafeInteger(Number(id)) && String(id) === String(approverId))) {
     return fail('unauthorized-approver');
