@@ -4,6 +4,7 @@ import {
   computePlanDigest,
   parseApprovalCommand,
   parsePlanComment,
+  resolveApprovalComments,
   validatePlanApproval,
 } from '../scripts/plan-approval.mjs';
 import { isAllowedApprover, TRUSTED_PLAN_AUTHOR } from '../scripts/plan-approval-policy.mjs';
@@ -55,6 +56,51 @@ test('rejects loose or trailing command text', () => {
   assert.equal(parseApprovalCommand('@gemini-cli /approve'), null);
   assert.equal(parseApprovalCommand(`@gemini-cli /approve 9001 ${digest} please`), null);
   assert.equal(parseApprovalCommand(`prefix @gemini-cli /approve 9001 ${digest}`), null);
+});
+
+test('resolves the approval comment separately from its referenced plan comment', () => {
+  const approvalComment = {
+    id: 9100,
+    body: `@gemini-cli /approve 9001 ${digest}`,
+  };
+  const planComment = { id: 9001, body: 'plan body' };
+  const resolved = resolveApprovalComments({
+    comments: [planComment, approvalComment],
+    approvalCommentId: 9100,
+    planCommentId: 9001,
+    sha256: digest,
+  });
+  assert.equal(resolved.approvalComment.id, 9100);
+  assert.equal(resolved.planComment.id, 9001);
+  assert.equal(resolved.command.commentId, '9001');
+});
+test('rejects a missing or mismatched approval event comment ID', () => {
+  const approvalComment = { id: 9100, body: `@gemini-cli /approve 9001 ${digest}` };
+  const planComment = { id: 9001, body: 'plan body' };
+  assert.equal(resolveApprovalComments({
+    comments: [planComment, approvalComment],
+    approvalCommentId: 9001,
+    planCommentId: 9001,
+    sha256: digest,
+  }), null);
+  assert.equal(resolveApprovalComments({
+    comments: [planComment, approvalComment],
+    approvalCommentId: 9999,
+    planCommentId: 9001,
+    sha256: digest,
+  }), null);
+});
+test('rejects a mismatched target plan ID or digest', () => {
+  const comments = [
+    { id: 9100, body: `@gemini-cli /approve 9001 ${digest}` },
+    { id: 9001, body: 'plan body' },
+  ];
+  assert.equal(resolveApprovalComments({
+    comments, approvalCommentId: 9100, planCommentId: 9002, sha256: digest,
+  }), null);
+  assert.equal(resolveApprovalComments({
+    comments, approvalCommentId: 9100, planCommentId: 9001, sha256: '0'.repeat(64),
+  }), null);
 });
 
 test('parses exactly one valid machine-readable plan envelope', () => {
