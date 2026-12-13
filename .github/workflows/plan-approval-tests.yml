@@ -7,9 +7,13 @@ on:
       - 'scripts/plan-approval-policy.mjs'
       - 'scripts/plan-approval-receipt.mjs'
       - 'tests/plan-approval.test.mjs'
+      - '.github/commands/gemini-plan.toml'
+      - '.github/commands/gemini-approved-execution.toml'
       - '.github/workflows/plan-approval-tests.yml'
       - '.github/workflows/plan-approval-reserve.yml'
       - '.github/workflows/gemini-dispatch.yml'
+      - '.github/workflows/gemini-plan.yml'
+      - '.github/workflows/gemini-plan-execute.yml'
   push:
     branches:
       - 'security/issue-17-plan-bound-approval'
@@ -18,9 +22,13 @@ on:
       - 'scripts/plan-approval-policy.mjs'
       - 'scripts/plan-approval-receipt.mjs'
       - 'tests/plan-approval.test.mjs'
+      - '.github/commands/gemini-plan.toml'
+      - '.github/commands/gemini-approved-execution.toml'
       - '.github/workflows/plan-approval-tests.yml'
       - '.github/workflows/plan-approval-reserve.yml'
       - '.github/workflows/gemini-dispatch.yml'
+      - '.github/workflows/gemini-plan.yml'
+      - '.github/workflows/gemini-plan-execute.yml'
 
 permissions:
   contents: read
