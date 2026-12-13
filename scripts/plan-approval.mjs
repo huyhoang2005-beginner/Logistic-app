@@ -37,6 +37,16 @@ export function parsePlanComment(body) {
     if (typeof parsed.objective !== 'string' || !parsed.objective.trim()) return null;
     if (typeof parsed.plan_markdown !== 'string' || !parsed.plan_markdown.trim()) return null;
     if (typeof parsed.sha256 !== 'string' || !SHA256_RE.test(parsed.sha256)) return null;
+
+    // The human-visible plan must be byte-for-byte the same text that is
+    // covered by the digest. This prevents editing the displayed proposal
+    // while leaving a stale machine-readable envelope untouched.
+    const visibleSection = body.slice(0, body.indexOf(PLAN_START)).trim();
+    const heading = '## Proposed implementation plan';
+    if (!visibleSection.startsWith(heading)) return null;
+    const visiblePlan = visibleSection.slice(heading.length).trim();
+    if (visiblePlan !== parsed.plan_markdown.trim()) return null;
+
     return parsed;
   } catch {
     return null;
