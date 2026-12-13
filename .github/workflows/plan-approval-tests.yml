@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'scripts/plan-approval.mjs'
+      - 'scripts/plan-approval-policy.mjs'
       - 'scripts/plan-approval-receipt.mjs'
       - 'tests/plan-approval.test.mjs'
       - '.github/workflows/plan-approval-tests.yml'
