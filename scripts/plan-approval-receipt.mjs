@@ -20,7 +20,8 @@ export function buildApprovalReceiptRef(planId) {
   return `refs/tags/logistic-app/plan-approval/${key}`;
 }
 
-/** A GitHub create-ref 422 is the expected response when a receipt already exists. */
-export function isReceiptAlreadyReservedStatus(status) {
-  return status === 422;
+/** Identify only GitHub's explicit duplicate-ref response, not every 422. */
+export function isReceiptAlreadyReservedError(error) {
+  return error?.status === 422 &&
+    /reference already exists/i.test(String(error.message ?? ''));
 }
