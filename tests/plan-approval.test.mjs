@@ -93,7 +93,7 @@ test('rejects non-boolean plan context when hashing', () => {
 
 import {
   buildApprovalReceiptRef,
-  isReceiptAlreadyReservedStatus,
+  isReceiptAlreadyReservedError,
 } from '../scripts/plan-approval-receipt.mjs';
 
 test('receipt ref is deterministic and does not expose the plan ID', () => {
@@ -116,9 +116,22 @@ test('rejects malformed plan IDs before constructing a Git ref', () => {
   }
 });
 
-test('recognizes only GitHub 422 as an existing receipt response', () => {
-  assert.equal(isReceiptAlreadyReservedStatus(422), true);
-  assert.equal(isReceiptAlreadyReservedStatus(201), false);
-  assert.equal(isReceiptAlreadyReservedStatus(403), false);
-  assert.equal(isReceiptAlreadyReservedStatus(500), false);
+
+test('recognizes only GitHub explicit duplicate-ref errors as replay', () => {
+  assert.equal(isReceiptAlreadyReservedError({
+    status: 422,
+    message: 'Reference already exists',
+  }), true);
+  assert.equal(isReceiptAlreadyReservedError({
+    status: 422,
+    message: 'Validation Failed',
+  }), false);
+  assert.equal(isReceiptAlreadyReservedError({
+    status: 403,
+    message: 'Resource not accessible',
+  }), false);
+  assert.equal(isReceiptAlreadyReservedError({
+    status: 500,
+    message: 'Internal Server Error',
+  }), false);
 });
