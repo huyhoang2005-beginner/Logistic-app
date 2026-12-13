@@ -16,6 +16,7 @@ on:
       - 'scripts/plan-approval-receipt.mjs'
       - 'tests/plan-approval.test.mjs'
       - '.github/workflows/plan-approval-tests.yml'
+      - '.github/workflows/plan-approval-reserve.yml'
 
 permissions:
   contents: read
