@@ -116,7 +116,8 @@ jobs:
           PLAN_IS_PULL_REQUEST: '${{ !!github.event.pull_request || !!github.event.issue.pull_request }}'
         with:
           script: |
-            const { createHash, randomUUID } = require('node:crypto');
+            const { randomUUID } = require('node:crypto');
+            const { computePlanDigest } = await import('./scripts/plan-approval.mjs');
             const planMarkdown = process.env.PLAN_MARKDOWN;
             if (typeof planMarkdown !== 'string' || !planMarkdown.trim()) {
               core.setFailed('Gemini returned an empty plan; no approval comment was published.');
@@ -136,9 +137,7 @@ jobs:
               objective: process.env.PLAN_OBJECTIVE,
               plan_markdown: planMarkdown.trim()
             };
-            const sha256 = createHash('sha256')
-              .update(JSON.stringify(payload), 'utf8')
-              .digest('hex');
+            const sha256 = computePlanDigest(payload);
             const envelope = { ...payload, sha256 };
             const body = [
               '## Proposed implementation plan',
