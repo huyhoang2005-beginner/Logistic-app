@@ -135,3 +135,13 @@ test('recognizes only GitHub explicit duplicate-ref errors as replay', () => {
     message: 'Internal Server Error',
   }), false);
 });
+
+import { isAllowedApprover } from '../scripts/plan-approval-policy.mjs';
+
+test('only the repository owner numeric GitHub ID may approve plans', () => {
+  assert.equal(isAllowedApprover(356997354), true);
+  assert.equal(isAllowedApprover('356997354'), true);
+  assert.equal(isAllowedApprover(41898282), false);
+  assert.equal(isAllowedApprover('another-login'), false);
+  assert.equal(isAllowedApprover(null), false);
+});
