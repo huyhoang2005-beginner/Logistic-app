@@ -50,7 +50,8 @@ jobs:
       command: '${{ steps.extract_command.outputs.command }}'
       request: '${{ steps.extract_command.outputs.request }}'
       additional_context: '${{ steps.extract_command.outputs.additional_context }}'
-      approval_comment_id: '${{ steps.extract_command.outputs.approval_comment_id }}'
+      plan_comment_id: '${{ steps.extract_command.outputs.plan_comment_id }}'
+      approval_comment_id: '${{ github.event.comment.id }}'
       approval_sha256: '${{ steps.extract_command.outputs.approval_sha256 }}'
       issue_number: '${{ github.event.pull_request.number || github.event.issue.number }}'
     steps:
@@ -93,7 +94,7 @@ jobs:
               } else if (process.env.APPROVER_ID !== '356997354') {
                 core.setOutput('command', 'unauthorized_approver');
               } else {
-                core.setOutput('approval_comment_id', exactApproval[1]);
+                core.setOutput('plan_comment_id', exactApproval[1]);
                 core.setOutput('approval_sha256', exactApproval[2].toLowerCase());
                 core.setOutput('command', 'validate_approval');
               }
@@ -184,6 +185,7 @@ jobs:
       pull-requests: 'write'
     with:
       approval_comment_id: '${{ needs.dispatch.outputs.approval_comment_id }}'
+      plan_comment_id: '${{ needs.dispatch.outputs.plan_comment_id }}'
       approval_sha256: '${{ needs.dispatch.outputs.approval_sha256 }}'
       issue_number: ${{ github.event.issue.number }}
       is_pull_request: ${{ !!github.event.issue.pull_request }}
