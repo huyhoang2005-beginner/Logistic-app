@@ -17,6 +17,32 @@ export function parseApprovalCommand(body) {
  * The envelope is data, never executable instructions. Duplicate or malformed
  * markers are rejected to avoid ambiguous parsing.
  */
+/**
+ * Resolve the actual approval comment separately from the plan comment it
+ * references. These IDs are intentionally different in the /approve command.
+ */
+export function resolveApprovalComments({
+  comments,
+  approvalCommentId,
+  planCommentId,
+  sha256,
+}) {
+  if (!Array.isArray(comments)) return null;
+  const approvalComment = comments.find(
+    (comment) => String(comment.id) === String(approvalCommentId),
+  );
+  if (!approvalComment) return null;
+  const command = parseApprovalCommand(approvalComment.body);
+  if (!command ||
+      command.commentId !== String(planCommentId) ||
+      command.sha256 !== String(sha256).toLowerCase()) return null;
+  const planComment = comments.find(
+    (comment) => String(comment.id) === command.commentId,
+  );
+  if (!planComment) return null;
+  return { approvalComment, planComment, command };
+}
+
 export function parsePlanComment(body) {
   if (typeof body !== 'string') return null;
   const startCount = body.split(PLAN_START).length - 1;
