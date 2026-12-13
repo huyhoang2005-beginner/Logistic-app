@@ -70,6 +70,7 @@ jobs:
         env:
           REQUEST: '${{ github.event.comment.body || github.event.review.body || github.event.issue.body }}'
           APPROVER_ID: '${{ github.event.sender.id }}'
+          EVENT_NAME: '${{ github.event_name }}'
         with:
           script: |
             const request = process.env.REQUEST;
@@ -85,7 +86,7 @@ jobs:
               core.setOutput('command', 'plan');
             } else if (request.startsWith("@gemini-cli /approve")) {
               const exactApproval = request.trim().match(/^@gemini-cli \/approve ([1-9][0-9]*) ([a-f0-9]{64})$/i);
-              if (!exactApproval) {
+              if (process.env.EVENT_NAME !== 'issue_comment' || !exactApproval) {
                 core.setOutput('command', 'invalid_approval');
               } else if (process.env.APPROVER_ID !== '356997354') {
                 core.setOutput('command', 'unauthorized_approver');
@@ -216,7 +217,7 @@ jobs:
           GITHUB_TOKEN: '${{ github.token }}'
           ISSUE_NUMBER: '${{ github.event.pull_request.number || github.event.issue.number }}'
           MESSAGE: |-
-            🔒 Plan execution is temporarily disabled for security hardening. Use `@gemini-cli /plan` to request a read-only plan. A human-approved, plan-bound execution flow will be restored only after the approval checks in Issue #17 are implemented and tested.
+            🔒 Your approval command passed the owner-ID and syntax gate, but Plan Execution remains disabled. The plan-comment identity, digest, latest-plan, and one-time receipt checks are not yet connected to this dispatcher. No repository write operation was started. Use `@gemini-cli /plan` for a read-only proposal.
           REPOSITORY: '${{ github.repository }}'
         run: |-
           gh issue comment "${ISSUE_NUMBER}" --body "${MESSAGE}" --repo "${REPOSITORY}"
