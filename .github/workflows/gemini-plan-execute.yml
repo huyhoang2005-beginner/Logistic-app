@@ -80,7 +80,7 @@ jobs:
               (c.body.includes('<!-- logistic-app-plan:start -->') ||
                c.body.includes('<!-- logistic-app-plan:end -->'))
             );
-            markerComments.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+            markerComments.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || Number(b.id) - Number(a.id));
             const latestPlanCommentId = markerComments[0]?.id;
 
             const receiptRef = buildApprovalReceiptRef(plan?.plan_id);
@@ -186,7 +186,7 @@ jobs:
               (c.body.includes('<!-- logistic-app-plan:start -->') ||
                c.body.includes('<!-- logistic-app-plan:end -->'))
             );
-            markerComments.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+            markerComments.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || Number(b.id) - Number(a.id));
 
             const result = validatePlanApproval({
               command,
