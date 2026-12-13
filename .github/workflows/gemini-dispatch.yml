@@ -50,6 +50,8 @@ jobs:
       command: '${{ steps.extract_command.outputs.command }}'
       request: '${{ steps.extract_command.outputs.request }}'
       additional_context: '${{ steps.extract_command.outputs.additional_context }}'
+      approval_comment_id: '${{ steps.extract_command.outputs.approval_comment_id }}'
+      approval_sha256: '${{ steps.extract_command.outputs.approval_sha256 }}'
       issue_number: '${{ github.event.pull_request.number || github.event.issue.number }}'
     steps:
       - name: 'Mint identity token'
@@ -91,7 +93,9 @@ jobs:
               } else if (process.env.APPROVER_ID !== '356997354') {
                 core.setOutput('command', 'unauthorized_approver');
               } else {
-                core.setOutput('command', 'plan_disabled');
+                core.setOutput('approval_comment_id', exactApproval[1]);
+                core.setOutput('approval_sha256', exactApproval[2].toLowerCase());
+                core.setOutput('command', 'validate_approval');
               }
             } else if (request.startsWith("@gemini-cli")) {
               const additionalContext = request.replace(/^@gemini-cli/, '').trim();
@@ -169,6 +173,22 @@ jobs:
       additional_context: '${{ needs.dispatch.outputs.additional_context }}'
     secrets: 'inherit'
 
+  plan-execution:
+    needs: 'dispatch'
+    if: |-
+      ${{ needs.dispatch.outputs.command == 'validate_approval' }}
+    uses: './.github/workflows/gemini-plan-execute.yml'
+    permissions:
+      contents: 'write'
+      issues: 'read'
+      pull-requests: 'write'
+    with:
+      approval_comment_id: '${{ needs.dispatch.outputs.approval_comment_id }}'
+      approval_sha256: '${{ needs.dispatch.outputs.approval_sha256 }}'
+      issue_number: ${{ github.event.issue.number }}
+      is_pull_request: ${{ !!github.event.issue.pull_request }}
+    secrets: 'inherit'
+
   invalid-approval:
     needs: 'dispatch'
     if: |-
@@ -203,25 +223,6 @@ jobs:
         run: |
           gh issue comment "${ISSUE_NUMBER}" --repo "${REPOSITORY}" --body '⛔ Approval rejected. Only the repository owner is authorized to approve a plan. No execution was started.'
 
-  plan-disabled:
-    needs: 'dispatch'
-    if: |-
-      ${{ needs.dispatch.outputs.command == 'plan_disabled' }}
-    runs-on: 'ubuntu-latest'
-    permissions:
-      contents: 'read'
-      issues: 'write'
-    steps:
-      - name: 'Explain temporary execution lock'
-        env:
-          GITHUB_TOKEN: '${{ github.token }}'
-          ISSUE_NUMBER: '${{ github.event.pull_request.number || github.event.issue.number }}'
-          MESSAGE: |-
-            🔒 Your approval command passed the owner-ID and syntax gate, but Plan Execution remains disabled. The plan-comment identity, digest, latest-plan, and one-time receipt checks are not yet connected to this dispatcher. No repository write operation was started. Use `@gemini-cli /plan` for a read-only proposal.
-          REPOSITORY: '${{ github.repository }}'
-        run: |-
-          gh issue comment "${ISSUE_NUMBER}" --body "${MESSAGE}" --repo "${REPOSITORY}"
-
   fallthrough:
     needs:
       - 'dispatch'
@@ -229,7 +230,7 @@ jobs:
       - 'triage'
       - 'invoke'
       - 'plan'
-      - 'plan-disabled'
+      - 'plan-execution'
     if: |-
       ${{ always() && !cancelled() && (failure() || needs.dispatch.outputs.command == 'fallthrough') }}
     runs-on: 'ubuntu-latest'
