@@ -53,12 +53,12 @@ jobs:
               resolveApprovalComments,
               parsePlanComment,
               validatePlanApproval
-            } = await import('./scripts/plan-approval.mjs');
+            } = await import(`file://${process.env.GITHUB_WORKSPACE}/scripts/plan-approval.mjs`);
             const {
               ALLOWED_APPROVER_IDS,
               TRUSTED_PLAN_AUTHOR
-            } = await import('./scripts/plan-approval-policy.mjs');
-            const { buildApprovalReceiptRef } = await import('./scripts/plan-approval-receipt.mjs');
+            } = await import(`file://${process.env.GITHUB_WORKSPACE}/scripts/plan-approval-policy.mjs`);
+            const { buildApprovalReceiptRef } = await import(`file://${process.env.GITHUB_WORKSPACE}/scripts/plan-approval-receipt.mjs`);
 
             const issueNumber = Number(process.env.ISSUE_NUMBER);
             const comments = await github.paginate(github.rest.issues.listComments, {
@@ -160,12 +160,12 @@ jobs:
               resolveApprovalComments,
               parsePlanComment,
               validatePlanApproval
-            } = await import('./scripts/plan-approval.mjs');
+            } = await import(`file://${process.env.GITHUB_WORKSPACE}/scripts/plan-approval.mjs`);
             const {
               ALLOWED_APPROVER_IDS,
               TRUSTED_PLAN_AUTHOR
-            } = await import('./scripts/plan-approval-policy.mjs');
-            const { buildApprovalReceiptRef } = await import('./scripts/plan-approval-receipt.mjs');
+            } = await import(`file://${process.env.GITHUB_WORKSPACE}/scripts/plan-approval-policy.mjs`);
+            const { buildApprovalReceiptRef } = await import(`file://${process.env.GITHUB_WORKSPACE}/scripts/plan-approval-receipt.mjs`);
 
             const issueNumber = Number(process.env.ISSUE_NUMBER);
             const comments = await github.paginate(github.rest.issues.listComments, {
