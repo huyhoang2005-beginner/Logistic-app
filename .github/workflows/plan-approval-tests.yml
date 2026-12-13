@@ -9,6 +9,7 @@ on:
       - 'tests/plan-approval.test.mjs'
       - '.github/workflows/plan-approval-tests.yml'
       - '.github/workflows/plan-approval-reserve.yml'
+      - '.github/workflows/gemini-dispatch.yml'
   push:
     branches:
       - 'security/issue-17-plan-bound-approval'
