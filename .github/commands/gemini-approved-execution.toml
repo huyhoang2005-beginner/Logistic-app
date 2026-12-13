@@ -21,7 +21,7 @@ Issue/PR number: !{echo $ISSUE_NUMBER}
 Plan comment ID: !{echo $PLAN_COMMENT_ID}
 Plan ID: !{echo $PLAN_ID}
 Approved plan:
-!{echo $APPROVED_PLAN}
+!{printf '%s' "$APPROVED_PLAN"}
 
 ## Required process
 1. Read the relevant files and current repository state using the allowed GitHub read tools.
