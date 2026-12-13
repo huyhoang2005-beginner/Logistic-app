@@ -57,8 +57,12 @@ test('rejects loose or trailing command text', () => {
 });
 
 test('parses exactly one valid machine-readable plan envelope', () => {
-  const body = `Proposal text\n<!-- logistic-app-plan:start -->\n${JSON.stringify(serializedPlan)}\n<!-- logistic-app-plan:end -->`;
+  const body = `## Proposed implementation plan\n\n${plan.plan_markdown}\n\n<!-- logistic-app-plan:start -->\n${JSON.stringify(serializedPlan)}\n<!-- logistic-app-plan:end -->`;
   assert.deepEqual(parsePlanComment(body), serializedPlan);
+});
+test('rejects visible plan text that differs from the hashed envelope', () => {
+  const body = `## Proposed implementation plan\n\nChanged visible proposal\n\n<!-- logistic-app-plan:start -->\n${JSON.stringify(serializedPlan)}\n<!-- logistic-app-plan:end -->`;
+  assert.equal(parsePlanComment(body), null);
 });
 test('rejects duplicate, malformed, or unsupported plan envelopes', () => {
   const valid = JSON.stringify(serializedPlan);
