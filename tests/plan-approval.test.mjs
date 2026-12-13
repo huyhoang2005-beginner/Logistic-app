@@ -23,7 +23,7 @@ const base = {
   plan: serializedPlan,
   planComment: {
     id: 9001,
-    user: { id: 700, type: 'User' },
+    user: { id: 700, type: 'Bot' },
     created_at: '2026-12-13T09:00:00Z',
   },
   approvalCreatedAt: '2026-12-13T10:00:00Z',
@@ -33,6 +33,7 @@ const base = {
   approverId: 356997354,
   allowedApproverIds: [356997354],
   trustedPlanAuthorId: 700,
+  trustedPlanAuthorType: 'Bot',
   latestPlanCommentId: 9001,
   consumedPlanIds: [],
   now: Date.parse('2026-12-13T11:00:00Z'),
@@ -67,8 +68,8 @@ test('accepts a valid plan-bound approval', () => {
 for (const [name, patch, reason] of [
   ['wrong comment', { command: { ...base.command, commentId: '9002' } }, 'comment-id-mismatch'],
   ['wrong digest', { command: { ...base.command, sha256: '0'.repeat(64) } }, 'digest-mismatch'],
-  ['untrusted author', { planComment: { ...base.planComment, user: { id: 999, type: 'User' } } }, 'untrusted-plan-author'],
-  ['bot-authored plan', { planComment: { ...base.planComment, user: { id: 700, type: 'Bot' } } }, 'untrusted-plan-author'],
+  ['untrusted author ID', { planComment: { ...base.planComment, user: { id: 999, type: 'Bot' } } }, 'untrusted-plan-author'],
+  ['untrusted author type', { planComment: { ...base.planComment, user: { id: 700, type: 'User' } } }, 'untrusted-plan-author'],
   ['wrong context', { issueNumber: 18 }, 'context-mismatch'],
   ['unauthorized user', { approverId: 999 }, 'unauthorized-approver'],
   ['superseded plan', { latestPlanCommentId: 9002 }, 'plan-superseded'],
