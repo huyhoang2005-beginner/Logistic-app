@@ -29,6 +29,12 @@ export function parsePlanComment(body) {
   try {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const allowedKeys = [
+      'schema', 'plan_id', 'repository', 'issue_number',
+      'is_pull_request', 'objective', 'plan_markdown', 'sha256'
+    ];
+    if (Object.keys(parsed).some((key) => !allowedKeys.includes(key)) ||
+        allowedKeys.some((key) => !Object.hasOwn(parsed, key))) return null;
     if (parsed.schema !== 'logistic-app-plan/v1') return null;
     if (typeof parsed.plan_id !== 'string' || !parsed.plan_id.trim()) return null;
     if (typeof parsed.repository !== 'string' || !parsed.repository.trim()) return null;
