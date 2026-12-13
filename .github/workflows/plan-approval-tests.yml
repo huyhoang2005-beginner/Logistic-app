@@ -5,7 +5,6 @@ on:
     paths:
       - 'scripts/plan-approval.mjs'
       - 'scripts/plan-approval-receipt.mjs'
-      - 'scripts/plan-approval-receipt.mjs'
       - 'tests/plan-approval.test.mjs'
       - '.github/workflows/plan-approval-tests.yml'
   push:
@@ -13,6 +12,7 @@ on:
       - 'security/issue-17-plan-bound-approval'
     paths:
       - 'scripts/plan-approval.mjs'
+      - 'scripts/plan-approval-receipt.mjs'
       - 'tests/plan-approval.test.mjs'
       - '.github/workflows/plan-approval-tests.yml'
 
