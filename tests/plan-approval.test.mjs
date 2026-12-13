@@ -6,6 +6,11 @@ import {
   parsePlanComment,
   validatePlanApproval,
 } from '../scripts/plan-approval.mjs';
+import { isAllowedApprover, TRUSTED_PLAN_AUTHOR } from '../scripts/plan-approval-policy.mjs';
+import {
+  buildApprovalReceiptRef,
+  isReceiptAlreadyReservedError,
+} from '../scripts/plan-approval-receipt.mjs';
 
 const plan = {
   schema: 'logistic-app-plan/v1',
@@ -23,7 +28,7 @@ const base = {
   plan: serializedPlan,
   planComment: {
     id: 9001,
-    user: { id: 700, type: 'Bot' },
+    user: { id: Number(TRUSTED_PLAN_AUTHOR.id), type: TRUSTED_PLAN_AUTHOR.type },
     created_at: '2026-12-13T09:00:00Z',
   },
   approvalCreatedAt: '2026-12-13T10:00:00Z',
@@ -32,8 +37,8 @@ const base = {
   isPullRequest: false,
   approverId: 356997354,
   allowedApproverIds: [356997354],
-  trustedPlanAuthorId: 700,
-  trustedPlanAuthorType: 'Bot',
+  trustedPlanAuthorId: TRUSTED_PLAN_AUTHOR.id,
+  trustedPlanAuthorType: TRUSTED_PLAN_AUTHOR.type,
   latestPlanCommentId: 9001,
   consumedPlanIds: [],
   now: Date.parse('2026-12-13T11:00:00Z'),
@@ -69,7 +74,7 @@ for (const [name, patch, reason] of [
   ['wrong comment', { command: { ...base.command, commentId: '9002' } }, 'comment-id-mismatch'],
   ['wrong digest', { command: { ...base.command, sha256: '0'.repeat(64) } }, 'digest-mismatch'],
   ['untrusted author ID', { planComment: { ...base.planComment, user: { id: 999, type: 'Bot' } } }, 'untrusted-plan-author'],
-  ['untrusted author type', { planComment: { ...base.planComment, user: { id: 700, type: 'User' } } }, 'untrusted-plan-author'],
+  ['untrusted author type', { planComment: { ...base.planComment, user: { id: TRUSTED_PLAN_AUTHOR.id, type: 'User' } } }, 'untrusted-plan-author'],
   ['wrong context', { issueNumber: 18 }, 'context-mismatch'],
   ['unauthorized user', { approverId: 999 }, 'unauthorized-approver'],
   ['superseded plan', { latestPlanCommentId: 9002 }, 'plan-superseded'],
@@ -91,11 +96,6 @@ test('rejects non-boolean plan context when hashing', () => {
   assert.throws(() => computePlanDigest({ ...plan, is_pull_request: 'false' }));
 });
 
-import {
-  buildApprovalReceiptRef,
-  isReceiptAlreadyReservedError,
-} from '../scripts/plan-approval-receipt.mjs';
-
 test('receipt ref is deterministic and does not expose the plan ID', () => {
   const first = buildApprovalReceiptRef('plan-issue-17-001');
   assert.equal(first, buildApprovalReceiptRef('plan-issue-17-001'));
@@ -116,7 +116,6 @@ test('rejects malformed plan IDs before constructing a Git ref', () => {
   }
 });
 
-
 test('recognizes only GitHub explicit duplicate-ref errors as replay', () => {
   assert.equal(isReceiptAlreadyReservedError({
     status: 422,
@@ -136,12 +135,14 @@ test('recognizes only GitHub explicit duplicate-ref errors as replay', () => {
   }), false);
 });
 
-import { isAllowedApprover } from '../scripts/plan-approval-policy.mjs';
-
 test('only the repository owner numeric GitHub ID may approve plans', () => {
   assert.equal(isAllowedApprover(356997354), true);
   assert.equal(isAllowedApprover('356997354'), true);
   assert.equal(isAllowedApprover(41898282), false);
   assert.equal(isAllowedApprover('another-login'), false);
   assert.equal(isAllowedApprover(null), false);
+});
+
+test('trusted plan publisher is pinned to the verified GitHub Actions bot account', () => {
+  assert.deepEqual(TRUSTED_PLAN_AUTHOR, { id: '41898282', type: 'Bot' });
 });
