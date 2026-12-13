@@ -6,6 +6,9 @@ on:
       approval_comment_id:
         type: string
         required: true
+      plan_comment_id:
+        type: string
+        required: true
       approval_sha256:
         type: string
         required: true
@@ -40,6 +43,7 @@ jobs:
         uses: actions/github-script@v7
         env:
           APPROVAL_COMMENT_ID: ${{ inputs.approval_comment_id }}
+          PLAN_COMMENT_ID: ${{ inputs.plan_comment_id }}
           APPROVAL_SHA256: ${{ inputs.approval_sha256 }}
           ISSUE_NUMBER: ${{ inputs.issue_number }}
           IS_PULL_REQUEST: ${{ inputs.is_pull_request }}
@@ -68,7 +72,7 @@ jobs:
 
             const command = parseApprovalCommand(approval.body);
             if (!command ||
-                command.commentId !== process.env.APPROVAL_COMMENT_ID ||
+                command.commentId !== process.env.PLAN_COMMENT_ID ||
                 command.sha256 !== process.env.APPROVAL_SHA256.toLowerCase()) {
               throw new Error('Approval command does not match the exact validated comment and digest.');
             }
@@ -175,7 +179,7 @@ jobs:
             const approval = comments.find(c => String(c.id) === process.env.APPROVAL_COMMENT_ID);
             const command = parseApprovalCommand(approval?.body);
             if (!command ||
-                command.commentId !== process.env.APPROVAL_COMMENT_ID ||
+                command.commentId !== process.env.PLAN_COMMENT_ID ||
                 command.sha256 !== process.env.APPROVAL_SHA256.toLowerCase()) {
               throw new Error('Approval changed after validation; execution stopped.');
             }
@@ -225,7 +229,7 @@ jobs:
         env:
           REPOSITORY: ${{ github.repository }}
           ISSUE_NUMBER: ${{ inputs.issue_number }}
-          PLAN_COMMENT_ID: ${{ inputs.approval_comment_id }}
+          PLAN_COMMENT_ID: ${{ inputs.plan_comment_id }}
           PLAN_ID: ${{ needs.validate.outputs.plan_id }}
           APPROVED_PLAN: ${{ steps.verify.outputs.plan_markdown }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -275,7 +279,7 @@ jobs:
         env:
           EXECUTION_SUMMARY: ${{ steps.execute_gemini.outputs.summary }}
           ISSUE_NUMBER: ${{ inputs.issue_number }}
-          PLAN_COMMENT_ID: ${{ inputs.approval_comment_id }}
+          PLAN_COMMENT_ID: ${{ inputs.plan_comment_id }}
         with:
           script: |
             const summary = process.env.EXECUTION_SUMMARY || 'Gemini completed without a summary.';
