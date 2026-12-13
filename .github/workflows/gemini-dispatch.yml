@@ -69,6 +69,7 @@ jobs:
         uses: 'actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea' # ratchet:actions/github-script@v7
         env:
           REQUEST: '${{ github.event.comment.body || github.event.review.body || github.event.issue.body }}'
+          APPROVER_ID: '${{ github.event.sender.id }}'
         with:
           script: |
             const request = process.env.REQUEST;
@@ -83,7 +84,14 @@ jobs:
             } else if (request.startsWith("@gemini-cli /plan")) {
               core.setOutput('command', 'plan');
             } else if (request.startsWith("@gemini-cli /approve")) {
-              core.setOutput('command', 'plan_disabled');
+              const exactApproval = request.trim().match(/^@gemini-cli \/approve ([1-9][0-9]*) ([a-f0-9]{64})$/i);
+              if (!exactApproval) {
+                core.setOutput('command', 'invalid_approval');
+              } else if (process.env.APPROVER_ID !== '356997354') {
+                core.setOutput('command', 'unauthorized_approver');
+              } else {
+                core.setOutput('command', 'plan_disabled');
+              }
             } else if (request.startsWith("@gemini-cli")) {
               const additionalContext = request.replace(/^@gemini-cli/, '').trim();
               core.setOutput('command', 'invoke');
@@ -159,6 +167,40 @@ jobs:
     with:
       additional_context: '${{ needs.dispatch.outputs.additional_context }}'
     secrets: 'inherit'
+
+  invalid-approval:
+    needs: 'dispatch'
+    if: |-
+      ${{ needs.dispatch.outputs.command == 'invalid_approval' }}
+    runs-on: 'ubuntu-latest'
+    permissions:
+      contents: 'read'
+      issues: 'write'
+    steps:
+      - name: 'Reject malformed approval command'
+        env:
+          GITHUB_TOKEN: '${{ github.token }}'
+          ISSUE_NUMBER: '${{ github.event.pull_request.number || github.event.issue.number }}'
+          REPOSITORY: '${{ github.repository }}'
+        run: |
+          gh issue comment "${ISSUE_NUMBER}" --repo "${REPOSITORY}" --body '⛔ Approval command rejected. Use exactly: `@gemini-cli /approve <plan-comment-id> <64-character-sha256>`. No execution was started.'
+
+  unauthorized-approver:
+    needs: 'dispatch'
+    if: |-
+      ${{ needs.dispatch.outputs.command == 'unauthorized_approver' }}
+    runs-on: 'ubuntu-latest'
+    permissions:
+      contents: 'read'
+      issues: 'write'
+    steps:
+      - name: 'Reject non-owner approval'
+        env:
+          GITHUB_TOKEN: '${{ github.token }}'
+          ISSUE_NUMBER: '${{ github.event.pull_request.number || github.event.issue.number }}'
+          REPOSITORY: '${{ github.repository }}'
+        run: |
+          gh issue comment "${ISSUE_NUMBER}" --repo "${REPOSITORY}" --body '⛔ Approval rejected. Only the repository owner is authorized to approve a plan. No execution was started.'
 
   plan-disabled:
     needs: 'dispatch'
