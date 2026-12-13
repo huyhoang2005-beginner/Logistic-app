@@ -1,0 +1,61 @@
+name: '🔐 Reserve Plan Approval Receipt'
+
+on:
+  workflow_call:
+    inputs:
+      plan_id:
+        description: 'Validated, immutable plan ID'
+        required: true
+        type: string
+    outputs:
+      receipt_ref:
+        description: 'Created one-time receipt ref'
+        value: ${{ jobs.reserve.outputs.receipt_ref }}
+
+# This reusable workflow is a narrow write boundary. The caller must run the
+# read-only approval validator first and invoke this workflow only on success.
+permissions:
+  contents: write
+
+concurrency:
+  group: 'plan-approval-receipt-${{ inputs.plan_id }}'
+  cancel-in-progress: false
+
+jobs:
+  reserve:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      receipt_ref: ${{ steps.reserve.outputs.receipt_ref }}
+    steps:
+      - name: Checkout trusted workflow code
+        uses: actions/checkout@v4
+
+      - name: Atomically reserve the approval
+        id: reserve
+        uses: actions/github-script@v7
+        env:
+          PLAN_ID: ${{ inputs.plan_id }}
+        with:
+          script: |
+            const { buildApprovalReceiptRef } = await import(
+              `file://${process.env.GITHUB_WORKSPACE}/scripts/plan-approval-receipt.mjs`
+            );
+            const ref = buildApprovalReceiptRef(process.env.PLAN_ID);
+            try {
+              await github.rest.git.createRef({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                ref,
+                sha: context.sha
+              });
+            } catch (error) {
+              if (error.status === 422) {
+                core.setFailed('This plan approval has already been reserved (replay blocked).');
+                return;
+              }
+              core.setFailed(`Could not reserve plan approval; failing closed (HTTP ${error.status ?? 'unknown'}).`);
+              return;
+            }
+            core.setOutput('receipt_ref', ref);
