@@ -90,3 +90,35 @@ test('digest changes when plan content changes', () => {
 test('rejects non-boolean plan context when hashing', () => {
   assert.throws(() => computePlanDigest({ ...plan, is_pull_request: 'false' }));
 });
+
+import {
+  buildApprovalReceiptRef,
+  isReceiptAlreadyReservedStatus,
+} from '../scripts/plan-approval-receipt.mjs';
+
+test('receipt ref is deterministic and does not expose the plan ID', () => {
+  const first = buildApprovalReceiptRef('plan-issue-17-001');
+  assert.equal(first, buildApprovalReceiptRef('plan-issue-17-001'));
+  assert.match(first, /^refs\/tags\/logistic-app\/plan-approval\/[a-f0-9]{64}$/);
+  assert.equal(first.includes('plan-issue-17-001'), false);
+});
+
+test('different plan IDs receive different one-time receipt refs', () => {
+  assert.notEqual(
+    buildApprovalReceiptRef('plan-issue-17-001'),
+    buildApprovalReceiptRef('plan-issue-17-002'),
+  );
+});
+
+test('rejects malformed plan IDs before constructing a Git ref', () => {
+  for (const value of ['', '../escape', 'contains spaces', 'a'.repeat(129), null]) {
+    assert.throws(() => buildApprovalReceiptRef(value));
+  }
+});
+
+test('recognizes only GitHub 422 as an existing receipt response', () => {
+  assert.equal(isReceiptAlreadyReservedStatus(422), true);
+  assert.equal(isReceiptAlreadyReservedStatus(201), false);
+  assert.equal(isReceiptAlreadyReservedStatus(403), false);
+  assert.equal(isReceiptAlreadyReservedStatus(500), false);
+});
