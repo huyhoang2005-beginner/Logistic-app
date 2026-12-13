@@ -1,0 +1,290 @@
+name: '🔐 Gemini Approved Plan Execution'
+
+on:
+  workflow_call:
+    inputs:
+      approval_comment_id:
+        type: string
+        required: true
+      approval_sha256:
+        type: string
+        required: true
+      issue_number:
+        type: number
+        required: true
+      is_pull_request:
+        type: boolean
+        required: true
+
+concurrency:
+  group: 'approved-plan-${{ inputs.approval_comment_id }}'
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      plan_id: ${{ steps.validate.outputs.plan_id }}
+    steps:
+      - name: Checkout trusted validation code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate exact plan and approval
+        id: validate
+        uses: actions/github-script@v7
+        env:
+          APPROVAL_COMMENT_ID: ${{ inputs.approval_comment_id }}
+          APPROVAL_SHA256: ${{ inputs.approval_sha256 }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          IS_PULL_REQUEST: ${{ inputs.is_pull_request }}
+        with:
+          script: |
+            const {
+              parseApprovalCommand,
+              parsePlanComment,
+              validatePlanApproval
+            } = await import('./scripts/plan-approval.mjs');
+            const {
+              ALLOWED_APPROVER_IDS,
+              TRUSTED_PLAN_AUTHOR
+            } = await import('./scripts/plan-approval-policy.mjs');
+            const { buildApprovalReceiptRef } = await import('./scripts/plan-approval-receipt.mjs');
+
+            const issueNumber = Number(process.env.ISSUE_NUMBER);
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              per_page: 100
+            });
+            const approval = comments.find(c => String(c.id) === process.env.APPROVAL_COMMENT_ID);
+            if (!approval) throw new Error('Approval comment was not found in the target issue.');
+
+            const command = parseApprovalCommand(approval.body);
+            if (!command ||
+                command.commentId !== process.env.APPROVAL_COMMENT_ID ||
+                command.sha256 !== process.env.APPROVAL_SHA256.toLowerCase()) {
+              throw new Error('Approval command does not match the exact validated comment and digest.');
+            }
+
+            const planComment = comments.find(c => String(c.id) === command.commentId);
+            const plan = parsePlanComment(planComment?.body);
+            const markerComments = comments.filter(c =>
+              typeof c.body === 'string' &&
+              (c.body.includes('<!-- logistic-app-plan:start -->') ||
+               c.body.includes('<!-- logistic-app-plan:end -->'))
+            );
+            markerComments.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+            const latestPlanCommentId = markerComments[0]?.id;
+
+            const receiptRef = buildApprovalReceiptRef(plan?.plan_id);
+            const receiptApiRef = receiptRef.replace(/^refs\//, '');
+            let consumedPlanIds = [];
+            try {
+              await github.rest.git.getRef({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                ref: receiptApiRef
+              });
+              consumedPlanIds = [plan?.plan_id];
+            } catch (error) {
+              if (error.status !== 404) {
+                throw new Error(`Unable to check replay receipt; failing closed (HTTP ${error.status ?? 'unknown'}).`);
+              }
+            }
+
+            const result = validatePlanApproval({
+              command,
+              plan,
+              planComment,
+              approvalCreatedAt: approval.created_at,
+              repository: context.repo.owner + '/' + context.repo.repo,
+              issueNumber,
+              isPullRequest: process.env.IS_PULL_REQUEST === 'true',
+              approverId: approval.user?.id,
+              allowedApproverIds: ALLOWED_APPROVER_IDS,
+              trustedPlanAuthorId: TRUSTED_PLAN_AUTHOR.id,
+              trustedPlanAuthorType: TRUSTED_PLAN_AUTHOR.type,
+              latestPlanCommentId,
+              consumedPlanIds
+            });
+            if (!result.ok) throw new Error(`Approval rejected: ${result.reason}. No execution started.`);
+            core.setOutput('plan_id', result.planId);
+            core.notice(`Plan ${result.planId} validated for one-time execution.`);
+
+  reserve:
+    needs: validate
+    uses: ./.github/workflows/plan-approval-reserve.yml
+    permissions:
+      contents: write
+    with:
+      plan_id: ${{ needs.validate.outputs.plan_id }}
+
+  execute:
+    needs:
+      - validate
+      - reserve
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      issues: read
+      pull-requests: write
+    steps:
+      - name: Checkout trusted execution prompt
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Revalidate plan after receipt reservation
+        id: verify
+        uses: actions/github-script@v7
+        env:
+          APPROVAL_COMMENT_ID: ${{ inputs.approval_comment_id }}
+          APPROVAL_SHA256: ${{ inputs.approval_sha256 }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          IS_PULL_REQUEST: ${{ inputs.is_pull_request }}
+          EXPECTED_PLAN_ID: ${{ needs.validate.outputs.plan_id }}
+        with:
+          script: |
+            const {
+              parseApprovalCommand,
+              parsePlanComment,
+              validatePlanApproval
+            } = await import('./scripts/plan-approval.mjs');
+            const {
+              ALLOWED_APPROVER_IDS,
+              TRUSTED_PLAN_AUTHOR
+            } = await import('./scripts/plan-approval-policy.mjs');
+            const { buildApprovalReceiptRef } = await import('./scripts/plan-approval-receipt.mjs');
+
+            const issueNumber = Number(process.env.ISSUE_NUMBER);
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              per_page: 100
+            });
+            const approval = comments.find(c => String(c.id) === process.env.APPROVAL_COMMENT_ID);
+            const command = parseApprovalCommand(approval?.body);
+            if (!command ||
+                command.commentId !== process.env.APPROVAL_COMMENT_ID ||
+                command.sha256 !== process.env.APPROVAL_SHA256.toLowerCase()) {
+              throw new Error('Approval changed after validation; execution stopped.');
+            }
+            const planComment = comments.find(c => String(c.id) === command.commentId);
+            const plan = parsePlanComment(planComment?.body);
+            const markerComments = comments.filter(c =>
+              typeof c.body === 'string' &&
+              (c.body.includes('<!-- logistic-app-plan:start -->') ||
+               c.body.includes('<!-- logistic-app-plan:end -->'))
+            );
+            markerComments.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+
+            const result = validatePlanApproval({
+              command,
+              plan,
+              planComment,
+              approvalCreatedAt: approval?.created_at,
+              repository: context.repo.owner + '/' + context.repo.repo,
+              issueNumber,
+              isPullRequest: process.env.IS_PULL_REQUEST === 'true',
+              approverId: approval?.user?.id,
+              allowedApproverIds: ALLOWED_APPROVER_IDS,
+              trustedPlanAuthorId: TRUSTED_PLAN_AUTHOR.id,
+              trustedPlanAuthorType: TRUSTED_PLAN_AUTHOR.type,
+              latestPlanCommentId: markerComments[0]?.id,
+              // The reservation is expected to exist now; replay protection was
+              // atomically enforced by the preceding reusable workflow.
+              consumedPlanIds: []
+            });
+            if (!result.ok || result.planId !== process.env.EXPECTED_PLAN_ID) {
+              throw new Error(`Post-reservation plan verification failed: ${result.reason ?? 'plan-id-mismatch'}.`);
+            }
+
+            const receiptRef = buildApprovalReceiptRef(result.planId).replace(/^refs\//, '');
+            await github.rest.git.getRef({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: receiptRef
+            });
+            core.setOutput('plan_markdown', plan.plan_markdown);
+            core.setOutput('plan_id', result.planId);
+
+      - name: Run Gemini on the approved plan
+        id: execute_gemini
+        uses: google-github-actions/run-gemini-cli@v0
+        env:
+          REPOSITORY: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          PLAN_COMMENT_ID: ${{ inputs.approval_comment_id }}
+          PLAN_ID: ${{ needs.validate.outputs.plan_id }}
+          APPROVED_PLAN: ${{ steps.verify.outputs.plan_markdown }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GEMINI_CLI_TRUST_WORKSPACE: 'false'
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          gemini_cli_version: ${{ vars.GEMINI_CLI_VERSION }}
+          gemini_model: 'gemini-3.8-flash'
+          workflow_name: 'gemini-approved-execution'
+          prompt: '/gemini-approved-execution'
+          settings: |-
+            {
+              "model": {
+                "maxSessionTurns": 30
+              },
+              "mcpServers": {
+                "github": {
+                  "command": "docker",
+                  "args": [
+                    "run",
+                    "-i",
+                    "--rm",
+                    "-e",
+                    "GITHUB_PERSONAL_ACCESS_TOKEN",
+                    "ghcr.io/github/github-mcp-server:v0.27.0"
+                  ],
+                  "includeTools": [
+                    "get_file_contents",
+                    "search_code",
+                    "create_branch",
+                    "push_files",
+                    "create_pull_request"
+                  ],
+                  "env": {
+                    "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
+                  }
+                }
+              }
+            }
+
+      - name: Report execution result
+        if: always() && steps.execute_gemini.outcome == 'success'
+        uses: actions/github-script@v7
+        env:
+          EXECUTION_SUMMARY: ${{ steps.execute_gemini.outputs.summary }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          PLAN_COMMENT_ID: ${{ inputs.approval_comment_id }}
+        with:
+          script: |
+            const summary = process.env.EXECUTION_SUMMARY || 'Gemini completed without a summary.';
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: Number(process.env.ISSUE_NUMBER),
+              body: [
+                '🤖 Approved-plan execution finished.',
+                '',
+                `Approved plan comment: #${process.env.PLAN_COMMENT_ID}`,
+                '',
+                summary,
+                '',
+                '_The workflow does not merge pull requests._'
+              ].join('\n')
+            });
