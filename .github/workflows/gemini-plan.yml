@@ -117,7 +117,7 @@ jobs:
         with:
           script: |
             const { randomUUID } = require('node:crypto');
-            const { computePlanDigest } = await import('./scripts/plan-approval.mjs');
+            const { computePlanDigest } = await import(`file://${process.env.GITHUB_WORKSPACE}/scripts/plan-approval.mjs`);
             const planMarkdown = process.env.PLAN_MARKDOWN;
             if (typeof planMarkdown !== 'string' || !planMarkdown.trim()) {
               core.setFailed('Gemini returned an empty plan; no approval comment was published.');
