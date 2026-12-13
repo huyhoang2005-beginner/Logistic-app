@@ -99,7 +99,7 @@ export function validatePlanApproval({
   if (String(latestPlanCommentId) !== String(command.commentId)) return fail('plan-superseded');
   if (!Number.isSafeInteger(Number(trustedPlanAuthorId)) ||
       String(planComment.user?.id) !== String(trustedPlanAuthorId) ||
-      planComment.user?.type === 'Bot') return fail('untrusted-plan-author');
+      planComment.user?.type !== 'User') return fail('untrusted-plan-author');
   if (String(plan.repository) !== String(repository) ||
       plan.issue_number !== Number(issueNumber) ||
       plan.is_pull_request !== isPullRequest) return fail('context-mismatch');
