@@ -39,7 +39,10 @@ jobs:
           PLAN_ID: ${{ inputs.plan_id }}
         with:
           script: |
-            const { buildApprovalReceiptRef } = await import(
+            const {
+              buildApprovalReceiptRef,
+              isReceiptAlreadyReservedError
+            } = await import(
               `file://${process.env.GITHUB_WORKSPACE}/scripts/plan-approval-receipt.mjs`
             );
             const ref = buildApprovalReceiptRef(process.env.PLAN_ID);
@@ -51,7 +54,7 @@ jobs:
                 sha: context.sha
               });
             } catch (error) {
-              if (error.status === 422) {
+              if (isReceiptAlreadyReservedError(error)) {
                 core.setFailed('This plan approval has already been reserved (replay blocked).');
                 return;
               }
