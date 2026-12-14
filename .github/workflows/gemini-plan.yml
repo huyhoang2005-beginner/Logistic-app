@@ -31,18 +31,6 @@ jobs:
       pull-requests: 'read'
 
     steps:
-      - name: 'Mint identity token'
-        id: 'mint_identity_token'
-        if: |-
-          ${{ vars.APP_ID }}
-        uses: 'actions/create-github-app-token@29824e69f54612133e76f7eaac726eef6c875baf' # ratchet:actions/create-github-app-token@v2
-        with:
-          app-id: '${{ vars.APP_ID }}'
-          private-key: '${{ secrets.APP_PRIVATE_KEY }}'
-          permission-contents: 'read'
-          permission-issues: 'write'
-          permission-pull-requests: 'read'
-
       - name: 'Checkout Code'
         uses: 'actions/checkout@v4' # ratchet:exclude
 
@@ -54,8 +42,8 @@ jobs:
           GEMINI_CLI_TRUST_WORKSPACE: 'false'
           DESCRIPTION: '${{ github.event.pull_request.body || github.event.issue.body }}'
           EVENT_NAME: '${{ github.event_name }}'
-          GITHUB_TOKEN: '${{ steps.mint_identity_token.outputs.token || secrets.GITHUB_TOKEN || github.token }}'
-          IS_PULL_REQUEST: '${{ !!github.event.pull_request }}'
+          GITHUB_TOKEN: '${{ github.token }}'
+          IS_PULL_REQUEST: '${{ !!github.event.pull_request || !!github.event.issue.pull_request }}'
           ISSUE_NUMBER: '${{ github.event.pull_request.number || github.event.issue.number }}'
           REPOSITORY: '${{ github.repository }}'
           ADDITIONAL_CONTEXT: '${{ inputs.additional_context }}'
@@ -73,8 +61,6 @@ jobs:
           use_vertex_ai: '${{ vars.GOOGLE_GENAI_USE_VERTEXAI }}'
           upload_artifacts: '${{ vars.UPLOAD_ARTIFACTS }}'
           workflow_name: 'gemini-plan'
-          # Assistant workflows can be triggered by comments on either Issues or PRs.
-          # We explicitly map both fields so the CLI can correctly categorize the interaction.
           github_pr_number: '${{ github.event.pull_request.number || (github.event.issue.pull_request && github.event.issue.number) }}'
           github_issue_number: '${{ github.event.issue.number }}'
           settings: |-
@@ -99,7 +85,6 @@ jobs:
                     "ghcr.io/github/github-mcp-server:v0.27.0"
                   ],
                   "includeTools": [
-                    "add_issue_comment",
                     "issue_read",
                     "pull_request_read",
                     "search_issues",
@@ -113,6 +98,70 @@ jobs:
                     "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
                   }
                 }
+              },
+              "tools": {
+                "core": []
               }
             }
           prompt: '/gemini-plan'
+
+      - name: 'Publish plan with immutable approval envelope'
+        id: 'publish_plan'
+        uses: 'actions/github-script@v7' # ratchet:exclude
+        env:
+          PLAN_MARKDOWN: '${{ steps.run_gemini.outputs.summary }}'
+          PLAN_OBJECTIVE: '${{ github.event.pull_request.title || github.event.issue.title }}'
+          PLAN_REPOSITORY: '${{ github.repository }}'
+          PLAN_ISSUE_NUMBER: '${{ github.event.pull_request.number || github.event.issue.number }}'
+          PLAN_IS_PULL_REQUEST: '${{ !!github.event.pull_request || !!github.event.issue.pull_request }}'
+        with:
+          script: |
+            const { randomUUID } = require('node:crypto');
+            const { computePlanDigest } = await import(`file://${process.env.GITHUB_WORKSPACE}/scripts/plan-approval.mjs`);
+            const planMarkdown = process.env.PLAN_MARKDOWN;
+            if (typeof planMarkdown !== 'string' || !planMarkdown.trim()) {
+              core.setFailed('Gemini returned an empty plan; no approval comment was published.');
+              return;
+            }
+            if (Buffer.byteLength(planMarkdown, 'utf8') > 40000) {
+              core.setFailed('Gemini plan exceeds the safe comment-size limit; no approval comment was published.');
+              return;
+            }
+
+            const payload = {
+              schema: 'logistic-app-plan/v1',
+              plan_id: randomUUID(),
+              repository: process.env.PLAN_REPOSITORY,
+              issue_number: Number(process.env.PLAN_ISSUE_NUMBER),
+              is_pull_request: process.env.PLAN_IS_PULL_REQUEST === 'true',
+              objective: process.env.PLAN_OBJECTIVE,
+              plan_markdown: planMarkdown.trim()
+            };
+            const sha256 = computePlanDigest(payload);
+            const envelope = { ...payload, sha256 };
+            const body = [
+              '## Proposed implementation plan',
+              '',
+              payload.plan_markdown,
+              '',
+              '<!-- logistic-app-plan:start -->',
+              JSON.stringify(envelope),
+              '<!-- logistic-app-plan:end -->',
+              '',
+              '_This is a read-only proposal. No repository files or branches were changed._'
+            ].join('\n');
+
+            const response = await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: payload.issue_number,
+              body
+            });
+            const author = response.data.user;
+            if (String(author?.id) !== '41898282' || author?.type !== 'Bot') {
+              core.setFailed('Plan comment author did not match the expected github-actions[bot] identity; approval must remain disabled.');
+              return;
+            }
+            core.setOutput('plan_comment_id', String(response.data.id));
+            core.setOutput('plan_sha256', sha256);
+            core.notice(`Published plan comment #${response.data.id} with SHA-256 ${sha256}.`);
