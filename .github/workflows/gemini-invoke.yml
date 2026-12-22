@@ -18,9 +18,9 @@ defaults:
 
 jobs:
   invoke:
-    # Shared Flash queue: serialize jobs using this model only.
+    # Dedicated Helium queue: serialize jobs using this model only.
     concurrency:
-      group: 'gemini-api-flash-${{ github.repository }}'
+      group: 'gemini-api-helium-${{ github.repository }}'
       queue: max
     runs-on: 'ubuntu-latest'
     permissions:
