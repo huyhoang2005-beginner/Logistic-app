@@ -53,3 +53,24 @@ jobs:
           prompt: |-
             Reply with exactly this text and nothing else:
             GEMINI_HELIUM_OK
+
+      - name: 'Verify exact Gemini response'
+        shell: 'bash'
+        env:
+          GEMINI_RESPONSE: '${{ steps.run_gemini.outputs.summary }}'
+        run: |-
+          set -euo pipefail
+          expected='GEMINI_HELIUM_OK'
+          if [[ "${GEMINI_RESPONSE}" != "${expected}" ]]; then
+            echo "::error title=Gemini response verification failed::Expected exact response '${expected}', but received a different or empty response."
+            echo "Captured response:"
+            printf '%s\n' "${GEMINI_RESPONSE}"
+            exit 1
+          fi
+          echo "Verified: Gemini Helium returned the exact expected response."
+          {
+            echo "### Gemini Helium response verification"
+            echo
+            echo "- Model: `gemini-helium`"
+            echo "- Result: exact response matched."
+          } >> "${GITHUB_STEP_SUMMARY}"
