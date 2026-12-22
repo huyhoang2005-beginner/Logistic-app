@@ -1,0 +1,55 @@
+name: '🧪 Gemini Helium Compatibility Test'
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: 'gemini-api-helium-${{ github.repository }}'
+  cancel-in-progress: false
+
+permissions:
+  contents: 'read'
+
+jobs:
+  helium-smoke-test:
+    runs-on: 'ubuntu-latest'
+    timeout-minutes: 5
+    steps:
+      - name: 'Checkout Code'
+        uses: 'actions/checkout@v4' # ratchet:exclude
+
+      - name: 'Run Gemini Helium'
+        id: 'run_gemini'
+        uses: 'google-github-actions/run-gemini-cli@v0' # ratchet:exclude
+        env:
+          GEMINI_CLI_TRUST_WORKSPACE: 'true'
+        with:
+          gemini_api_key: '${{ secrets.GEMINI_API_KEY }}'
+          gemini_cli_version: '${{ vars.GEMINI_CLI_VERSION }}'
+          gemini_model: 'gemini-helium'
+          workflow_name: 'gemini-helium-compatibility-test'
+          settings: |-
+            {
+              "model": {
+                "maxSessionTurns": 2
+              },
+              "modelConfigs": {
+                "modelDefinitions": {
+                  "gemini-helium": {
+                    "displayName": "Gemini Helium",
+                    "tier": "custom",
+                    "isPreview": false,
+                    "isVisible": true,
+                    "features": {
+                      "thinking": true
+                    }
+                  }
+                }
+              },
+              "telemetry": {
+                "enabled": false
+              }
+            }
+          prompt: |-
+            Reply with exactly this text and nothing else:
+            GEMINI_HELIUM_OK
