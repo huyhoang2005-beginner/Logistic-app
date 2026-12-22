@@ -290,12 +290,14 @@ Các workflow đang dùng Free Tier theo cấu hình vận hành của dự án;
 | Workflow | Model | maxSessionTurns |
 |---|---|---:|
 | Review | `gemini-3.8-flash` | 10 |
-| Invoke | `gemini-3.8-flash` | 12 |
+| Invoke | `gemini-helium` | 8 |
 | Plan | `gemini-3.8-flash` | 20 |
 | Triage | `gemini-3.5-flash-lite` | 8 |
 | Scheduled Triage | `gemini-3.5-flash-lite` | 10 |
 
 Các workflow dùng concurrency queue riêng theo model để tránh các tác vụ cùng model chạy đồng thời không kiểm soát. `maxSessionTurns` là giới hạn số lượt trong một phiên làm việc của Gemini CLI, **không phải số API request** và không thể dùng để tính chính xác lượng quota tiêu thụ. Một lượt có thể phát sinh nhiều request.
+
+Gemini Invoke hiện dùng queue riêng cho `gemini-helium`. Do quota của Helium có thể thấp hơn các model Flash khác, nên chỉ phân bổ model này cho Invoke ở giai đoạn đầu và theo dõi mức sử dụng thực tế trước khi chuyển thêm workflow. Giảm `maxSessionTurns` xuống 8 giúp giới hạn độ dài phiên, nhưng **không phải bộ giới hạn RPM/RPD**; workflow chưa có cơ chế chặn cứng theo quota ngày.
 
 Không có retry wrapper bên ngoài được cấu hình. Khi gặp lỗi quota hoặc dịch vụ, kiểm tra log và cân nhắc chờ quota phục hồi trước khi chạy lại; không lặp lại workflow liên tục.
 
