@@ -39,7 +39,8 @@ jobs:
     # Only process explicit @gemini-cli commands from trusted repository collaborators.
     if: |-
       github.event.sender.type == 'User' &&
-      startsWith(github.event.comment.body || github.event.review.body || '', '@gemini-cli') &&
+      (startsWith(github.event.comment.body || '', '@gemini-cli ') || github.event.comment.body == '@gemini-cli' ||
+       startsWith(github.event.review.body || '', '@gemini-cli ') || github.event.review.body == '@gemini-cli') &&
       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association || github.event.review.author_association)
     runs-on: 'ubuntu-latest'
     permissions:
@@ -76,34 +77,41 @@ jobs:
           EVENT_NAME: '${{ github.event_name }}'
         with:
           script: |
-            const request = process.env.REQUEST;
+            const request = (process.env.REQUEST || '').trim();
             core.setOutput('request', request);
 
-            if (request.startsWith("@gemini-cli /review")) {
-              core.setOutput('command', 'review');
-              const additionalContext = request.replace(/^@gemini-cli \/review/, '').trim();
-              core.setOutput('additional_context', additionalContext);
-            } else if (request.startsWith("@gemini-cli /triage")) {
-              core.setOutput('command', 'triage');
-            } else if (request.startsWith("@gemini-cli /plan")) {
-              core.setOutput('command', 'plan');
-            } else if (request.startsWith("@gemini-cli /approve")) {
-              const exactApproval = request.trim().match(/^@gemini-cli \/approve ([1-9][0-9]*) ([a-f0-9]{64})$/i);
-              if (process.env.EVENT_NAME !== 'issue_comment' || !exactApproval) {
-                core.setOutput('command', 'invalid_approval');
-              } else if (process.env.APPROVER_ID !== '356997354') {
-                core.setOutput('command', 'unauthorized_approver');
-              } else {
-                core.setOutput('plan_comment_id', exactApproval[1]);
-                core.setOutput('approval_sha256', exactApproval[2].toLowerCase());
-                core.setOutput('command', 'validate_approval');
-              }
-            } else if (request.startsWith("@gemini-cli")) {
-              const additionalContext = request.replace(/^@gemini-cli/, '').trim();
-              core.setOutput('command', 'invoke');
-              core.setOutput('additional_context', additionalContext);
-            } else {
+            // Require a command boundary after the mention. This accepts
+            // "@gemini-cli Hãy..." and the bare "@gemini-cli" form,
+            // while rejecting accidental prefixes such as "@gemini-cliXYZ".
+            const mention = request.match(/^@gemini-cli(?:\\s+|$)/i);
+            if (!mention) {
               core.setOutput('command', 'fallthrough');
+            } else {
+              const commandText = request.slice(mention[0].length).trim();
+
+              if (/^\\/review(?:\\s|$)/i.test(commandText)) {
+                core.setOutput('command', 'review');
+                const additionalContext = commandText.replace(/^\\/review\\b/i, '').trim();
+                core.setOutput('additional_context', additionalContext);
+              } else if (/^\\/triage(?:\\s|$)/i.test(commandText)) {
+                core.setOutput('command', 'triage');
+              } else if (/^\\/plan(?:\\s|$)/i.test(commandText)) {
+                core.setOutput('command', 'plan');
+              } else if (/^\\/approve(?:\\s|$)/i.test(commandText)) {
+                const exactApproval = commandText.match(/^\\/approve\\s+([1-9][0-9]*)\\s+([a-f0-9]{64})$/i);
+                if (process.env.EVENT_NAME !== 'issue_comment' || !exactApproval) {
+                  core.setOutput('command', 'invalid_approval');
+                } else if (process.env.APPROVER_ID !== '356997354') {
+                  core.setOutput('command', 'unauthorized_approver');
+                } else {
+                  core.setOutput('plan_comment_id', exactApproval[1]);
+                  core.setOutput('approval_sha256', exactApproval[2].toLowerCase());
+                  core.setOutput('command', 'validate_approval');
+                }
+              } else {
+                core.setOutput('command', 'invoke');
+                core.setOutput('additional_context', commandText);
+              }
             }
 
       - name: 'Acknowledge request'
