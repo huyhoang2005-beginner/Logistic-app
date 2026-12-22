@@ -227,10 +227,10 @@ Gửi comment bắt đầu bằng `@gemini-cli` trên Issue hoặc Pull Request:
 | `@gemini-cli /review` | Yêu cầu Gemini review PR | Trên Pull Request; có thể thêm ngữ cảnh sau lệnh. |
 | `@gemini-cli /triage` | Phân tích Issue và đề xuất/gán nhãn | Trên Issue. |
 | `@gemini-cli /plan` | Phân tích yêu cầu và đăng kế hoạch chỉ đọc | Trên Issue hoặc Pull Request; không sửa repository. |
-| `@gemini-cli` + nội dung | Chuyển yêu cầu tới Gemini Invoke | Trên Issue hoặc Pull Request. |
+| `@gemini-cli Hãy ...` | Chuyển yêu cầu tới Gemini Invoke | Trên Issue hoặc Pull Request; cần có khoảng trắng sau mention. |
 | `@gemini-cli /approve` | Không thực thi; trả lời rằng Plan Execution đang bị khóa | Không có quyền phê duyệt/thực thi kế hoạch. |
 
-Dispatcher chỉ tiếp nhận comment/review do tài khoản người dùng gửi và có quan hệ repository là OWNER, MEMBER hoặc COLLABORATOR. Comment phải bắt đầu đúng bằng `@gemini-cli`; các sự kiện mở PR hoặc mở/reopen Issue không tự khởi chạy Review/Triage.
+Dispatcher chỉ tiếp nhận comment/review do tài khoản người dùng gửi và có quan hệ repository là OWNER, MEMBER hoặc COLLABORATOR. Mention `@gemini-cli` phải đứng đầu comment và được theo sau bởi khoảng trắng hoặc kết thúc comment; ví dụ `@gemini-cli Hãy kiểm tra repository`. Các chuỗi dính liền như `@gemini-cliHãy` không được xem là lệnh hợp lệ. Các sự kiện mở PR hoặc mở/reopen Issue không tự khởi chạy Review/Triage.
 
 ### 9.2. Workflow và điều kiện kích hoạt
 
